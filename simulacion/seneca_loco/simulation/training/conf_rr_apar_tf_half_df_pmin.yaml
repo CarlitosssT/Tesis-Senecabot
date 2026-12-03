@@ -1,0 +1,49 @@
+# 2026-11-23: half-speed A par agent without motor limits, minimising the crank POWER (user, option 1). Start: the
+# torque-minimisation stage 2 (2026-11-22/23-39-38: 0 falls, 0.660 m/s, RMS 8.6 deg, crank torque RMS 4.8 N.m but peaks
+# of 38-68 N.m and crank speeds up to ~300 rpm; the mean-square torque term did not lower the total, it only
+# redistributed it). Same model and controller as conf_rr_apar_tf_half_df_tmin.yaml (no limits, rigid loops, 0.5 ms).
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_pmin
+#
+# New fork term (2026-11-23) power_w * mean((|tau * omega| / power_scale)^2) over the 8 crank motors. Calibrated on
+# 23-39-38 (per substep): |tau * omega| median 1.8 W, mean 9.2 W, RMS 31 W, p99 123 W, max 982 W (sampled every 10 ms,
+# as the reward sees it: p99 113 W, max 505 W). power_scale 50 W, power_w 1.0: ~0.38 per step for the steady gait,
+# ~12 per step for a 500 W burst (quadratic: it charges the bursts). torque_w 3 kept.
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-22/23-39-38/PPOJax_final.pkl   # torque-min stage 2 (pious-resonance-50)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config (no motor limits inherited)
+    total_timesteps: 60e6
+    lr: 5e-5
+    ent_coef: 2e-3
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436m_rigid_120.xml
+      timestep: 0.0005
+      n_substeps: 20
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5
+        torque_w: 3.0
+        torque_scale: 10.0
+        power_w: 1.0
+        power_scale: 50.0

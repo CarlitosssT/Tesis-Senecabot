@@ -1,0 +1,54 @@
+# 2026-11-22: the final half-speed A par agent (2026-11-21/01-28-15, trained with the X4-36-L limits) fine-tuned
+# WITHOUT the X4-36-L limits but MINIMISING the motor torque (user). Same A par mechanism, rigid loops, mass model of
+# the selection (PLA legs + 8 x 0.36 kg on the torso, 6.77 kg), no crank damping, stable PD (kd 25 on a 0.5 ms step).
+#
+#   python -m geometry_opt.make_rr_xml --policy apar --motor X4-36-L --pla-legs --no-crank-damping \
+#          --loop-solref "0.004 1" --loop-solimp "0.95 0.99 0.001" --ctrl-max 120 \
+#          --out seneca_loco/simulation/assets/xml/senecabot_loco_rr_apar_x436m_rigid_120.xml   # from simulacion/
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_tmin
+#
+# No motor limits: crank ctrlrange 120 N.m (was 30), no torque-speed envelope, no command slew limit.
+# Torque minimisation: new MimicReward term (fork, 2026-11-22) torque_w * mean((tau / torque_scale)^2) over the 8
+# crank motors; torque_scale 10 N.m (~ X4-36-L nominal), torque_w 1.0: ~0.25 per step for the start agent (crank
+# torque RMS ~5 N.m) against a total reward of ~4.1.
+# lr 5e-5 / ent_coef 2e-3: between the polish settings (3e-5) and the ones that degraded good agents (1e-4 / 0.01).
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-21/01-28-15/PPOJax_final.pkl   # final X4-36-L agent (revived-forest-48)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 5e-5
+    ent_coef: 2e-3
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436m_rigid_120.xml
+      timestep: 0.0005
+      n_substeps: 20
+      control_params:
+        cmd_max_speed_dps: null
+        motor_peak_torque: null
+        motor_no_load_rpm: null
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5
+        torque_w: 1.0
+        torque_scale: 10.0

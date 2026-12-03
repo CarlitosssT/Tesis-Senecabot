@@ -78,6 +78,91 @@ def _make_env(env_params, reference):
         **cfg, custom_dataset_conf=CustomDatasetConf(traj=Trajectory.load(str(reference))))
 
 
+def _ik_crank_angles(linkage, env, knee, ankle):
+    """Crank angles (..., n_act) of the RR linkage `linkage` (geometry_opt results/linkage_<key>.csv) that put the
+    knees and ankles at `knee`, `ankle` (dicts leg -> array), in the action order of `env` (`<leg>_rr1|2`)."""
+    from simulation.mocap.trajectory.trajectory_generation_rr import _bar_angles, LK, make_rr_xml
+    rows = make_rr_xml._leg_rows(linkage)
+    out = {}
+    for leg in knee:
+        shape = np.shape(knee[leg])
+        j1, _, j2, _ = _bar_angles(rows[leg], LK.reference_configuration(rows[leg]),
+                                   np.ravel(knee[leg]), np.ravel(ankle[leg]))
+        out[f"{leg}_rr1"], out[f"{leg}_rr2"] = j1.reshape(shape), j2.reshape(shape)
+    names = [env.mjspec.actuators[i].name for i in env._action_indices]
+    return np.stack([out[n] for n in names], axis=-1)
+
+
+def fit_actor_head_to_init_gait(config, env, old_conf, old_ts, params, lead_steps=2, n_envs=512, n_steps=300,
+                                skip_steps=20, ridge=1e-3, seed=1, ik_linkage=None, init_reference=None):
+    """2026-11-11. For a fine-tune whose action becomes a commanded joint angle (TFPDControl) from an init agent
+    trained with torques: instead of zeroing the actor's output layer (reset_actor_head), fit it so the new policy
+    commands the joint angles the init agent actually produced. The init agent runs (deterministic) in its own env;
+    the target for the observation at step t is the action whose steady-state TFPDControl output is the actuated
+    joint angle at t + 1 + lead_steps (lead_steps ~ the lag of G(s) in control steps):
+        a = (q - center) / (tf_gain * half_range),
+    fitted by ridge least squares on the last hidden layer of the actor (whose weights are the init agent's, so its
+    features are the same in both envs). Only the output layer changes; ``params`` is modified in place.
+    Why: zeroing the head (2026-11-11/06-43-54 and 08-21-19) let PPO converge to a collapsed foot loop that walks
+    backwards, and the init gait uses crank angles far outside the reference's (see the change log).
+    2026-11-19, other linkage: with ``ik_linkage`` (e.g. "apar") the target is not the init agent's own crank angle
+    but the crank angle of that linkage, by inverse kinematics (design branch), that puts the knee and ankle where the
+    init agent put them (the observation is knee / ankle, the same for every linkage). ``init_reference``: run the
+    init agent on this reference (e.g. its own) instead of the fine-tune's."""
+    cp = config.experiment.env_params.control_params
+    center = np.deg2rad(np.asarray(cp.action_center_deg, dtype=float))
+    half = np.deg2rad(np.asarray(cp.action_half_range_deg, dtype=float))
+    gain = float(cp.get("tf_gain", 1.0))
+
+    old_env = _make_env(old_conf.config.experiment.env_params,
+                        _path(init_reference) if init_reference else reference_path(config))
+    m = old_env.model
+    if ik_linkage:
+        legs = ("fr", "fl", "br", "bl")
+        jadr = lambda n: int(m.jnt_qposadr[m.joint(n).id])
+        qadr = np.array([jadr(f"{l}_{j}_joint") for l in legs for j in ("knee", "ankle")])
+    else:
+        qadr = np.array([m.jnt_qposadr[m.actuator_trnid[i, 0]] for i in env._action_indices])
+        assert len(qadr) == len(center), "action_center_deg must have one entry per actuator."
+
+    act_fn = getattr(__import__("flax.linen", fromlist=["linen"]), str(old_conf.config.experiment.get("activation", "tanh")))
+    rs = old_ts.run_stats["RunningMeanStd_0"]
+    actor_old = old_ts.params[_INPUT_LAYERS[0][0]]
+    layers = sorted(actor_old, key=lambda name: int(name.split("_")[-1]))
+
+    def features(obs):
+        x = (obs - rs["mean"]) / jnp.sqrt(rs["var"] + 1e-8)
+        for name in layers[:-1]:
+            x = act_fn(x @ actor_old[name]["kernel"] + actor_old[name]["bias"])
+        return x
+
+    def step(state, _):
+        h = features(state.observation)
+        a = h @ actor_old[layers[-1]]["kernel"] + actor_old[layers[-1]]["bias"]
+        state = jax.vmap(old_env.mjx_step)(state, a)
+        return state, (h, state.data.qpos[:, qadr])
+
+    state = jax.vmap(old_env.mjx_reset)(jax.random.split(jax.random.key(seed), n_envs))
+    _, (H, Q) = jax.jit(lambda s: jax.lax.scan(step, s, None, length=n_steps))(state)
+    H, Q = np.asarray(H, dtype=np.float64), np.asarray(Q, dtype=np.float64)
+    if ik_linkage:
+        Q = _ik_crank_angles(ik_linkage, env, {l: Q[..., 2 * i] for i, l in enumerate(legs)},
+                             {l: Q[..., 2 * i + 1] for i, l in enumerate(legs)})
+        assert np.isfinite(Q).all(), f"{np.mean(~np.isfinite(Q)):.2%} of the init gait unreachable with {ik_linkage}"
+    Q = center + np.angle(np.exp(1j * (Q - center)))           # crank angles are unlimited: nearest turn to center
+    L = int(lead_steps)
+    X = H[skip_steps:n_steps - L].reshape(-1, H.shape[-1])
+    Y = ((Q[skip_steps + L:] - center) / (gain * half)).reshape(-1, len(center))
+    A = np.hstack([X, np.ones((len(X), 1))])
+    W = np.linalg.solve(A.T @ A + ridge * np.eye(A.shape[1]), A.T @ Y)
+    r2 = 1 - ((Y - A @ W) ** 2).sum(0) / ((Y - Y.mean(0)) ** 2).sum(0)
+    print(f"[finetune] actor_head_from_init: {len(X)} samples, lead {L} steps, R2 per action {np.round(r2, 3).tolist()}, "
+          f"|target| > 1 in {np.mean(np.abs(Y) > 1):.1%}")
+    head = params[_INPUT_LAYERS[0][0]][layers[-1]]
+    head["kernel"] = W[:-1].astype(np.float32)
+    head["bias"] = W[-1].astype(np.float32)
+
+
 def init_agent_state(config, env, agent_conf, n_envs=256, n_steps=200, seed=0):
     """Fine-tune start state: the init agent's weights and normalization, mapped onto the new
     observation layout by observation name (see module docstring)."""
@@ -117,12 +202,34 @@ def init_agent_state(config, env, agent_conf, n_envs=256, n_steps=200, seed=0):
     # agent's output layer is meaningless: zero it, so the start policy commands action 0 (the controller's
     # center pose) and only the observation-processing layers and the critic are reused.
     reset_head = bool(ft.get("reset_actor_head", False))
-    if reset_head:
+    head_fit = ft.get("actor_head_from_init")
+    assert not (reset_head and head_fit), "reset_actor_head and actor_head_from_init are exclusive."
+    if head_fit:
+        fit_actor_head_to_init_gait(config, env, old_conf, old_ts, params, **dict(head_fit))
+    elif reset_head:
         actor = params[_INPUT_LAYERS[0][0]]
         last = max(actor, key=lambda name: int(name.split("_")[-1]))
         actor[last]["kernel"][:] = 0.0
         actor[last]["bias"][:] = 0.0
         print(f"[finetune] reset_actor_head: {_INPUT_LAYERS[0][0]}/{last} set to zero (start action = 0)")
+    # 2026-11-20: same controller, new action_center_deg / action_half_range_deg (e.g. a wider crank range so the
+    # policy stops saturating): remap the output layer and log_std so that every unclipped action commands the same
+    # angle as before, a_new = (c_old + h_old a_old - c_new) / h_new (exact where |a_old| <= 1).
+    remap = bool(ft.get("remap_action_range", False))
+    assert not (remap and (reset_head or head_fit)), "remap_action_range excludes reset_actor_head / actor_head_from_init."
+    if remap:
+        cp_old = old_conf.config.experiment.env_params.control_params
+        cp_new = config.experiment.env_params.control_params
+        c_old, h_old, c_new, h_new = (np.deg2rad(np.asarray(v, dtype=np.float64)) for v in (
+            cp_old.action_center_deg, cp_old.action_half_range_deg, cp_new.action_center_deg, cp_new.action_half_range_deg))
+        s = h_old / h_new
+        actor = params[_INPUT_LAYERS[0][0]]
+        last = max(actor, key=lambda name: int(name.split("_")[-1]))
+        actor[last]["kernel"] = (actor[last]["kernel"] * s).astype(np.float32)
+        actor[last]["bias"] = (actor[last]["bias"] * s + (c_old - c_new) / h_new).astype(np.float32)
+        if ft.get("init_std") is None:
+            params["log_std"] = (params["log_std"] + np.log(s)).astype(np.float32)
+        print(f"[finetune] remap_action_range: scale h_old/h_new {np.round(s, 3).tolist()}")
 
     ref_params = agent_conf.network.init(jax.random.key(0), jnp.zeros(new_dim))["params"]
     shapes = lambda t: jax.tree.map(lambda x: tuple(np.shape(x)), t)
@@ -159,11 +266,25 @@ def init_agent_state(config, env, agent_conf, n_envs=256, n_steps=200, seed=0):
     a_old, v_old = old_policy(obs)
     (pi_new, v_new), _ = agent_conf.network.apply({"params": params, "run_stats": run_stats}, obs,
                                                   mutable=["run_stats"])
-    if reset_head:
+    if head_fit:
+        err = float(jnp.abs(v_old - v_new).max())
+        assert err < 1e-4, f"Start value differs from the init agent (max |diff| = {err:.2e})."
+        print(f"[finetune] start value == init agent's (max |diff| {err:.1e}); actor head fitted to its gait")
+    elif reset_head:
         err = float(jnp.abs(v_old - v_new).max())
         assert err < 1e-4, f"Start value differs from the init agent (max |diff| = {err:.2e})."
         assert float(jnp.abs(pi_new.mean()).max()) < 1e-6, "reset_actor_head: start action is not 0."
         print(f"[finetune] start value == init agent's (max |diff| {err:.1e}); start action = 0")
+    elif remap:
+        a_map = (c_old + h_old * np.asarray(a_old, dtype=np.float64) - c_new) / h_new
+        # compared in commanded degrees: float32 rounding of the rescaled weights is ~1e-3 action units (~0.03 deg),
+        # and grows when remaps are chained (2026-11-20: 1.6e-3 after the third one)
+        err_deg = float(np.degrees(np.abs(a_map - np.asarray(pi_new.mean())) * h_new).max())
+        err_v = float(jnp.abs(v_old - v_new).max())
+        assert err_deg < 0.1 and err_v < 1e-4, \
+            f"Remapped start policy differs from the init agent's (max {err_deg:.3f} deg, value {err_v:.1e})."
+        print(f"[finetune] start policy == init agent's in angle (remapped range, max {err_deg:.3f} deg), "
+              f"value == init's (max |diff| {err_v:.1e})")
     else:
         err = max(float(jnp.abs(a_old - pi_new.mean()).max()), float(jnp.abs(v_old - v_new).max()))
         assert err < 1e-4, f"Start policy differs from the init agent (max |diff| = {err:.2e})."

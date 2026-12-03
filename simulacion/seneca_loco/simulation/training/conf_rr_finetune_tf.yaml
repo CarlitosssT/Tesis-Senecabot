@@ -6,10 +6,13 @@
 #
 #   python simulation/training/train.py --config-name conf_rr_finetune_tf
 #
-# The init agent was trained with TORQUE control, so its output layer is meaningless here: reset_actor_head zeroes
-# it (start action = 0 = the center pose of every crank) and only the observation layers and the critic are reused.
-# This is closer to a training from scratch than to the other fine-tunes, hence the longer run and the
-# from-scratch smoothness weights (see simulacion/CLAUDE.md, "Recompensa recortada a 0").
+# The init agent was trained with TORQUE control, so its output layer is meaningless here. It is refitted
+# (finetune.actor_head_from_init) so the start policy commands the crank angles 17-37-28 itself produces, 2 control
+# steps ahead (the lag of G(s)); the hidden layers and the critic are the init agent's. Zeroing it instead
+# (reset_actor_head, runs 2026-11-11/06-43-54 and 08-21-19) converged twice to a collapsed foot loop that walks
+# backwards at -0.34 m/s. The fitted start policy still falls often (a stiff position servo is not the torque
+# controller the init agent balanced with), so the run is long and keeps from-scratch smoothness weights
+# (see simulacion/CLAUDE.md, "Recompensa recortada a 0").
 defaults:
   - override hydra/job_logging: default
   - override hydra/launcher: basic
@@ -25,8 +28,9 @@ finetune:
   init_agent: artifacts/trained_agents_rr/2026-11-04/17-37-28/PPOJax_final.pkl   # chosen RR agent
   reference: data/processed_data/trajectory_adapted_rr_1p40.npz                  # same reference (1.40 m/s)
   curriculum_frac: null
-  init_std: 0.3             # the init agent's std was learned for torques; restart exploration as from scratch
-  reset_actor_head: true
+  init_std: 0.15            # in action units (x half_range below: 10 deg on the front RR 1 cranks)
+  actor_head_from_init:     # finetune.fit_actor_head_to_init_gait
+    lead_steps: 2
 
   experiment:               # merged over the init agent's saved experiment config
     total_timesteps: 100e6  # ~1.7 h on the GPU that trained 17-37-28 (30M in ~30 min)
@@ -42,10 +46,14 @@ finetune:
         # without torque saturation; kd >= 40 chatters at dt = 1 ms.
         p_gain: 3200.0       # N.m/rad
         d_gain: 25.0         # N.m.s/rad
-        # action a in [-1, 1] commands center + a * half_range [deg]: center and 1.5x the half range of each crank
-        # in trajectory_adapted_rr_1p40.npz. Order: fr_rr1, fr_rr2, fl_rr1, fl_rr2, br_rr1, br_rr2, bl_rr1, bl_rr2.
-        action_center_deg: [-4.17, -136.08, -4.17, -136.08, -34.84, -119.29, -34.84, -119.29]
-        action_half_range_deg: [11.9, 58.1, 11.9, 58.1, 10.2, 22.3, 10.2, 22.3]
+        # action a in [-1, 1] commands center + a * half_range [deg]. Order: fr_rr1, fr_rr2, fl_rr1, fl_rr2, br_rr1,
+        # br_rr2, bl_rr1, bl_rr2. Range = union (left/right) of the crank angles of 17-37-28 (p0.2-p99.8 over 512 x
+        # 280 steps) and of the reference, +10 %. 17-37-28 swings the RR 1 cranks over 60-120 deg (reference: 14-16
+        # deg) with the knees still on the reference; the first runs used center +- 1.5x the reference half range
+        # ([-4.17, -136.08, ..] / [11.9, 58.1, 11.9, 58.1, 10.2, 22.3, 10.2, 22.3]), which cannot express that gait
+        # (34 % of its samples outside |a| <= 1).
+        action_center_deg: [-26.24, -125.87, -26.24, -125.87, -52.85, -121.59, -52.85, -121.59]
+        action_half_range_deg: [67.99, 53.84, 67.99, 53.84, 50.62, 19.97, 50.62, 19.97]
         # G(s) of the MyActuator in mode 0x400 (K acts on the displacement from the center)
         tf_gain: 1.0129645664540181
         tf_tau: 0.014612171384488929     # s
@@ -53,3 +61,7 @@ finetune:
       reward_params:
         action_rate_w: 0.1   # from-scratch values: 0.5 (17-37-28) would clip the reward to 0 at std 0.3
         action_jerk_w: 0.1
+        # from-scratch value too: with 20 (17-37-28) the speed term is exp(-20 * dvx^2 / 3) ~ 2e-6 for a robot that
+        # does not move yet, so it gives no gradient. The first run with 20 (2026-11-11/06-43-54) learned the leg
+        # motion (RMS 5.4 deg, 0 falls) but walked at -0.34 m/s. With 4 it is 0.074 at rest (as conf_rr from scratch).
+        rootvel_w_exp: 4.0

@@ -34,6 +34,7 @@ capsule; the plates have no mass.
 import argparse
 import re
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -50,6 +51,7 @@ TORSO_RGBA = "0.8 0.6 0.4 1"
 PIVOT_INSET = 0.002       # [m] the pivots O and B of every leg lie inside the torso box by at least this margin
 HIND_EXTRA_RAISE = 0.0456  # [m] extra raise of the hind knee pivots beyond the RRR offset (35 mm): with it the stance
                            # feet of the RR reference touch the floor with the trunk level (pitch 0); without it 4.2°
+CRANK_LIMIT_MARGIN_DEG = 5.0  # [deg] --crank-limits: margin beyond the design-branch crank interval
 DEG = np.degrees
 
 
@@ -58,7 +60,9 @@ def _fmt(*v):
 
 
 def _leg_rows(key):
-    df = pd.read_csv(C.RESULTS_DIR / f"linkage_{key}.csv")
+    """`key`: design name (results/linkage_<key>.csv, e.g. v140, apar) or the path of a linkage .csv."""
+    path = Path(key) if str(key).endswith(".csv") else C.RESULTS_DIR / f"linkage_{key}.csv"
+    df = pd.read_csv(path)
     rows = {r["leg"].lower(): r.to_dict() for _, r in df.iterrows()}
     if not {"fr", "br"} <= set(rows):
         raise SystemExit(f"linkage_{key}.csv needs the legs FR and BR (has {sorted(rows)}): run run_pipeline --linkage")
@@ -80,9 +84,11 @@ def _bar_mass(length):
     return C.MATERIALS["PLA"]["density_kg_m3"] * area * length
 
 
-def _bars(leg, pos, y_in, cfg, row, r_tibia, r_foot, z_torso):
+def _bars(leg, pos, y_in, cfg, row, r_tibia, r_foot, z_torso, motor=None):
     """XML of the two RR mechanisms of a leg and of its mounting plates (children of the torso body).
-    `pos` = knee pivot O in the torso frame, `y_in` = +1/-1 direction towards the torso centre."""
+    `pos` = knee pivot O in the torso frame, `y_in` = +1/-1 direction towards the torso centre.
+    `motor` (2026-11-20): dict(model, mass) -> the crank motors as point masses on the torso, on the axis of their
+    crank (B for RR 1, O for RR 2), as in analisis/mecanismos_rr (visual cylinders, no collisions)."""
     O = np.array([pos[0], pos[2]])                      # knee pivot in the (x, z) plane of the torso
     B = O - cfg["O"]                                    # B = O - (dx, -dy)  (plane vector O - B = (dx, -dy))
     y1, y2 = pos[1] + y_in * PLANE_OFFSET, pos[1] - y_in * PLANE_OFFSET      # RR 1 inside, RR 2 outside
@@ -96,12 +102,16 @@ def _bars(leg, pos, y_in, cfg, row, r_tibia, r_foot, z_torso):
     plate = lambda name, y, x, zlo: (f'<geom name="{leg}_mount_{name}" type="box" pos="{_fmt(x, y, 0.5 * (zlo + z_torso))}" '
                                       f'size="{_fmt(PLATE_HALF_X, PLATE_HALF_Y, 0.5 * (z_torso - zlo))}" rgba="{TORSO_RGBA}" '
                                       f'mass="0" contype="0" conaffinity="0"/>')
+    motor_geoms = "" if not motor else "\n            ".join(
+        f'<geom name="{leg}_rr{k}_motor" type="cylinder" pos="{_fmt(p[0], y, p[1])}" quat="0.7071068 0.7071068 0 0" '
+        f'size="0.025 0.02" mass="{motor["mass"]:.6g}" rgba="0.2 0.2 0.2 1" contype="0" conaffinity="0"/>'
+        for k, p, y in ((1, B, y1), (2, O, y2))) + "\n            "
     return f"""
             <!-- ===== {leg.upper()}: RR 1 (l1, l2) -> tibia at f1 = {row['f1']:.2f}; RR 2 (l3, l4) -> metatarsus at f2 = {row['f2']:.2f} ===== -->
             {plate('knee', pos[1], O[0], O[1] - PLATE_HALF_X) if O[1] < z_torso - 1e-6 else ''}
             {plate('rr1', y1, B[0], B[1] - PLATE_HALF_X) if abs(y1 - pos[1]) > 1e-9 or B[1] < z_torso - 1e-6 else ''}
             {plate('rr2', y2, O[0], O[1] - PLATE_HALF_X) if abs(y2 - pos[1]) > 1e-9 else ''}
-            <site name="{leg}_rr_B" pos="{_fmt(B[0], y1, B[1])}" size="0.008" rgba="0 0 0 1"/>
+            {motor_geoms}<site name="{leg}_rr_B" pos="{_fmt(B[0], y1, B[1])}" size="0.008" rgba="0 0 0 1"/>
             <body name="{leg}_rr1_l1" pos="{_fmt(B[0], y1, B[1])}" euler="0 {-DEG(a['l1']):.6g} 0">
                 <joint name="{leg}_rr1_joint" type="hinge" axis="0 -1 0" ref="{DEG(a['l1']):.6g}"/>
                 {bar(L1, r_tibia, col1)}
@@ -120,10 +130,69 @@ def _bars(leg, pos, y_in, cfg, row, r_tibia, r_foot, z_torso):
             </body>"""
 
 
-def generate(src_text, key=None, with_linkage=True, material=None):
+def _motor(name):
+    """Catalog row of a crank motor (geometry_opt.catalog): dict(model, mass [kg], peak [N·m])."""
+    from . import catalog as CAT
+    df = CAT.load(include_discontinued=True)
+    r = df[df["model"].str.split().str[0] == name]
+    assert len(r) == 1, f"motor {name}: {len(r)} rows in the catalog"
+    return dict(model=name, mass=float(r["motor_mass_kg"].iloc[0]), peak=float(r["peak_torque_Nm"].iloc[0]))
+
+
+def _pla_legs(leg, lower):
+    """2026-11-20: tibia and metatarsus as hollow PLA tubes of the RRR v140 structure design (geometry_opt,
+    results/structure_v140_PLA.csv, R_combined; wall MIN_WALL_THICKNESS_MM) and a PLA foot sphere, as the motor
+    selection of analisis/mecanismos_rr (mecanismos.build_model). The capsules keep their size (collisions, visual)
+    with mass 0; a massless-collision cylinder carries the tube mass and inertia. Without it the capsules get
+    MuJoCo's default density (1000 kg/m^3 on r = 20-25 mm): 0.57-0.80 kg per leg instead of ~0.15 kg."""
+    radii = pd.read_csv(C.RESULTS_DIR / "structure_v140_PLA.csv", index_col=0)["R_combined"]
+    rho, t = C.MATERIALS["PLA"]["density_kg_m3"], C.MIN_WALL_THICKNESS_MM / 1000.0
+    caps = list(re.finditer(r'<geom type="capsule" fromto="0 0 0 0 0 -([\d.]+)" size="([\d.]+)"([^/]*)/>', lower))
+    assert len(caps) >= 2, f"{leg}: tibia / metatarsus capsules not found"
+    for m, link in reversed(list(zip(caps[:2], (f"{leg}_lower", f"{leg}_foot")))):
+        L, ro = float(m.group(1)), float(radii[link])
+        mass = rho * np.pi * (ro ** 2 - max(ro - t, 0.0) ** 2) * L
+        tube = (f'<geom type="capsule" fromto="0 0 0 0 0 -{m.group(1)}" size="{m.group(2)}"{m.group(3)} mass="0"/>'
+                f'<geom name="{link}_tube" type="cylinder" fromto="0 0 0 0 0 -{m.group(1)}" size="{ro:.6g}" '
+                f'mass="{mass:.6g}" rgba="0 0 0 0" contype="0" conaffinity="0"/>')
+        lower = lower[:m.start()] + tube + lower[m.end():]
+    sph = re.search(rf'<geom name="{leg}_foot" type="sphere" size="([\d.]+)"', lower)
+    r = float(sph.group(1))
+    mass = rho * 4.0 / 3.0 * np.pi * r ** 3 * C.FOOT_SPHERE_INFILL
+    return lower[:sph.end()] + f' mass="{mass:.6g}"' + lower[sph.end():]
+
+
+def crank_interval(row, which="rr1", margin_deg=CRANK_LIMIT_MARGIN_DEG):
+    """2026-11-20: crank angle interval [deg] of the design branch over the linkage's nominal range of motion
+    (theta1 / theta2 min..max of the linkage .csv, the range it was designed to cover), +- margin_deg. RR 1 depends on
+    the tibia angle only, RR 2 on both. Same joint convention as the XML (joint value = plane angle of the crank)."""
+    ref = np.radians([0.5 * (row["theta1_min_deg"] + row["theta1_max_deg"]), 0.5 * (row["theta2_min_deg"] + row["theta2_max_deg"])])
+    prob = dict(R1=row["r1"], R2=row["r2"], ref=ref, p=dict(C.linkage_params(), l3_angle=None, x_forward=True))
+    x = np.array([row["l1"], row["l2"], row["l3"], row["dx"], row["dy"], np.radians(row["a3_deg"])])
+    res = dict(prob=prob, best=dict(x=x, f1=row["f1"], f2=row["f2"], branch=int(row["rr1_branch"])))
+    t1 = np.radians(np.linspace(row["theta1_min_deg"], row["theta1_max_deg"], 60))
+    t2 = np.radians(np.linspace(row["theta2_min_deg"], row["theta2_max_deg"], 60))
+    T1, T2 = np.meshgrid(t1, t2)
+    a = DEG(LK.actuator_angles(res, np.c_[T1.ravel(), T2.ravel()]))[:, 0 if which == "rr1" else 1]
+    assert np.isfinite(a).all(), f"{which}: design branch not reachable over the nominal range"
+    return float(a.min() - margin_deg), float(a.max() + margin_deg)
+
+
+def generate(src_text, key=None, with_linkage=True, material=None, ctrl_key=None, motor=None, pla_legs=False,
+             crank_limits=(), no_crank_damping=False, loop_solref=None, loop_solimp=None, ctrl_max=None):
+    """`motor` (2026-11-20, catalog name, e.g. "X4-36-L"): the 8 crank motors are that model: their masses on the torso
+    at the crank axes and every crank ctrlrange = its peak torque (overrides material; with ctrl_key only the masses).
+    `pla_legs` (2026-11-20): tibia / metatarsus / foot masses as PLA tubes (_pla_legs).
+    `crank_limits` (2026-11-20, e.g. ("rr1",)): joint range on those cranks = crank_interval (design branch).
+    `no_crank_damping` (2026-11-20): damping and frictionloss 0 on the 8 crank joints (they inherit 1.5 N.m.s/rad and
+    0.2 N.m from the thesis model's joint default; with a motor model the motor friction is in its curve).
+    `loop_solref` / `loop_solimp` (2026-11-20, e.g. "0.004 1" / "0.95 0.99 0.001"): solver parameters of the loop
+    `connect` equalities (MuJoCo default solref 0.02 1: the loops stretched 2-25 mm under the gait loads).
+    `ctrl_max` (2026-11-22): every crank ctrlrange = +-ctrl_max N.m (overrides motor / material / ctrl_key)."""
+    motor = _motor(motor) if (motor and with_linkage) else None
     rows = _leg_rows(key) if with_linkage else {}
     cfgs = {leg: LK.reference_configuration(r) for leg, r in rows.items()}
-    ctrl = _ctrl_ranges(key, material) if with_linkage else {}
+    ctrl = _ctrl_ranges(ctrl_key or key, material) if with_linkage else {}
     box = re.search(r'<geom type="box" size="([\d.]+) [\d.]+ ([\d.]+)" mass="3"', src_text)
     hx, hz = float(box.group(1)), float(box.group(2))                   # torso half length / half height
     z_torso = -hz                                                       # torso underside
@@ -138,6 +207,8 @@ def generate(src_text, key=None, with_linkage=True, material=None):
         assert lower.endswith("</body>")
         lower = lower[: -len("</body>")].rstrip()                    # drop the closing tag of the removed thigh
         r_tibia, r_foot = (float(c[1]) for c in re.findall(cap, lower)[:2])
+        if pla_legs:
+            lower = _pla_legs(leg, lower)
         extra, euler_l = "", ""
         if with_linkage:
             cfg, row = cfgs[leg], rows[leg]
@@ -147,12 +218,27 @@ def generate(src_text, key=None, with_linkage=True, material=None):
             lower = re.sub(rf'(<joint name="{leg}_ankle_joint" class="ankle" range="[^"]*")', rf'\1 ref="{DEG(cfg["ankle"]):.6g}"', lower)
             lower = re.sub(rf'(<body name="{leg}_foot" pos="[^"]*")', rf'\1 euler="0 {DEG(cfg["ankle"]):.6g} 0"', lower)
             y_in = 1.0 if kpos[1] < 0 else -1.0                         # towards the torso centre
-            extra = _bars(leg, kpos, y_in, cfg, row, r_tibia, r_foot, z_torso)
+            extra = _bars(leg, kpos, y_in, cfg, row, r_tibia, r_foot, z_torso, motor)
+            if no_crank_damping:
+                for which in ("rr1", "rr2"):
+                    extra = extra.replace(f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0"',
+                                          f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0" damping="0" '
+                                          f'frictionloss="0"', 1)
+            for which in crank_limits:
+                lo, hi = crank_interval(row, which)
+                extra = extra.replace(f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0"',
+                                      f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0" limited="true" '
+                                      f'range="{lo:.6g} {hi:.6g}"', 1)
+            sol = (f' solref="{loop_solref}"' if loop_solref else '') + (f' solimp="{loop_solimp}"' if loop_solimp else '')
             equality.append(
-                f'<connect name="{leg}_rr1_loop" body1="{leg}_rr1_l2" body2="{leg}_lower" anchor="{row["l2"]:.6g} 0 0"/>\n'
-                f'        <connect name="{leg}_rr2_loop" body1="{leg}_rr2_l4" body2="{leg}_foot" anchor="{cfg["l4"]:.6g} 0 0"/>')
+                f'<connect name="{leg}_rr1_loop" body1="{leg}_rr1_l2" body2="{leg}_lower" anchor="{row["l2"]:.6g} 0 0"{sol}/>\n'
+                f'        <connect name="{leg}_rr2_loop" body1="{leg}_rr2_l4" body2="{leg}_foot" anchor="{cfg["l4"]:.6g} 0 0"{sol}/>')
             for nm in ("rr1", "rr2"):
                 rng = ctrl.get(f"{'fr' if leg[0] == 'f' else 'br'}_{nm}", CTRL_DEFAULT)   # left legs copy the right ones
+                if motor and not ctrl_key:                              # --ctrl-from given: motor masses only
+                    rng = motor["peak"]
+                if ctrl_max:
+                    rng = float(ctrl_max)
                 motors.append(f'<motor name="{leg}_{nm}" joint="{leg}_{nm}_joint" ctrlrange="-{rng:.6g} {rng:.6g}"/>')
         lower = re.sub(rf'<body name="{leg}_lower" pos="[^"]*">',
                        f'<body name="{leg}_lower" pos="{_fmt(*kpos)}"{euler_l}>', lower, count=1)
@@ -210,14 +296,41 @@ NOTE_LINK = ("With the linkage: each leg carries the RR 1 (`*_rr1_l1`, `*_rr1_l2
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--policy", default="v140", choices=list(C.MODELS), help="linkage design to use (results/linkage_<policy>.csv)")
+    ap.add_argument("--policy", default="v140",
+                    help="linkage design to use (results/linkage_<policy>.csv: v140 = A actual, apar = A par) or a .csv path")
     ap.add_argument("--material", default=None, help="take the crank motor torque range from linkage_actuators_<policy>_<material>.csv")
+    ap.add_argument("--ctrl-from", default=None,
+                    help="take the crank torque ranges of this design's motor selection (e.g. v140 for apar: same limits)")
+    ap.add_argument("--motor", default=None,
+                    help="crank motor model (catalog name, e.g. X4-36-L): its mass on the torso at every crank axis and "
+                         "ctrlrange = its peak torque (with --ctrl-from: only the masses, ctrlrange from that design)")
+    ap.add_argument("--pla-legs", action="store_true",
+                    help="tibia / metatarsus / foot masses as the PLA tubes of geometry_opt (as the motor selection)")
+    ap.add_argument("--crank-limits", nargs="*", default=[], choices=["rr1", "rr2"],
+                    help="joint range on these cranks = design-branch interval over the nominal range +- "
+                         f"{CRANK_LIMIT_MARGIN_DEG:g} deg (keeps the crank on the design branch)")
+    ap.add_argument("--no-crank-damping", action="store_true",
+                    help="damping / frictionloss 0 on the crank joints (instead of the 1.5 N.m.s/rad / 0.2 N.m joint default)")
+    ap.add_argument("--loop-solref", default=None, help='solref of the loop connect equalities, e.g. "0.004 1" (default: MuJoCo\'s 0.02 1)')
+    ap.add_argument("--loop-solimp", default=None, help='solimp of the loop connect equalities, e.g. "0.95 0.99 0.001"')
+    ap.add_argument("--ctrl-max", type=float, default=None, help="every crank ctrlrange = +- this torque [N.m]")
     ap.add_argument("--no-linkage", action="store_true", help="plain RR model without the bar mechanisms")
     ap.add_argument("--out", default=str(C.XML_RR_PATH))
     args = ap.parse_args(argv)
     src = C.XML_PATH.read_text(encoding="utf8")
-    text = generate(src, args.policy, not args.no_linkage, args.material)
-    note = NOTE.replace("__LINKAGE__", "Plain RR model, no bar mechanisms." if args.no_linkage else NOTE_LINK + f" Design: policy {args.policy}.")
+    text = generate(src, args.policy, not args.no_linkage, args.material, args.ctrl_from, args.motor, args.pla_legs,
+                    tuple(args.crank_limits), args.no_crank_damping, args.loop_solref, args.loop_solimp, args.ctrl_max)
+    note = NOTE.replace("__LINKAGE__", "Plain RR model, no bar mechanisms." if args.no_linkage else NOTE_LINK + f" Design: policy {args.policy}."
+                                  + (f" Crank motors: 8 x {args.motor} (mass on the torso at the crank axes"
+                                     + (f", ctrlrange of {args.ctrl_from})." if args.ctrl_from else ", ctrlrange = peak torque).")
+                                     if args.motor else "")
+                                  + (" Legs: PLA tubes (tibia / metatarsus / foot masses of geometry_opt)." if args.pla_legs else "")
+                                  + (f" Crank joint limits ({', '.join(args.crank_limits)}): design branch +- "
+                                     f"{CRANK_LIMIT_MARGIN_DEG:g} deg." if args.crank_limits else "")
+                                  + (" Crank joints without damping / dry friction." if args.no_crank_damping else "")
+                                  + (f" Loop equalities: solref {args.loop_solref}, solimp {args.loop_solimp}."
+                                     if (args.loop_solref or args.loop_solimp) else "")
+                                  + (f" Crank ctrlrange +-{args.ctrl_max:g} N.m." if args.ctrl_max else ""))
     text = text.replace("    <!-- LEG SEGMENT NAMING.", note + "\n    <!-- LEG SEGMENT NAMING.", 1)
     open(args.out, "w", encoding="utf8").write(text)
     print(f"written {args.out}")

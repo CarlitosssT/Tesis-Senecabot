@@ -1,0 +1,52 @@
+# STAGE 13 (2026-11-23): the final half-speed A par agent with the X4-36-L limits (2026-11-21/01-28-15) fine-tuned with
+# a CONSERVATIVE motor envelope: the crank speed is also capped at 83 rpm, the speed of the manufacturer's measured load
+# curve up to ~17 N.m (catalogo_myactuator/curvas/X4-36-L.csv), instead of only the linear envelope from the catalogue
+# no-load speed (111 rpm). 01-28-15 drives the cranks above 83 rpm 2.2 % of the time (up to 101 rpm). The linear
+# envelope (111 rpm, -1.884 rpm/(N.m), 30 N.m) stays: above ~15 N.m it is already below 83 rpm.
+# Cap: fork TFPDControl motor_max_rpm (SENECA_LOCAL_CHANGES.md 2026-11-23): driving torque <= (83 - |rpm|) * 30 / 3,
+# i.e. full peak at 80 rpm, 0 at 83 rpm; braking unchanged.
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436_83rpm
+#
+# Polishing settings of the chain (lr 3e-5, ent_coef 2e-3: lr 1e-4 / ent_coef 0.01 degraded good agents).
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-21/01-28-15/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 3e-5
+    ent_coef: 2e-3
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_nd_rigid.xml
+      timestep: 0.0005
+      n_substeps: 20
+      control_params:
+        cmd_max_speed_dps: 600.0
+        motor_peak_torque: 30.0
+        motor_no_load_rpm: 111.0
+        motor_env_slope_rpm_per_Nm: -1.8841262364578426
+        motor_max_rpm: 83.0
+        motor_max_rpm_band: 3.0
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

@@ -206,6 +206,321 @@ Key milestones, newest first. Full diagnostic detail is in this file's git histo
 > Condensed on finalization (2026-06-12). The full 2026-06-05 → 2026-06-12 development log is
 > preserved in this file's git history. New post-finalization changes go below, newest first.
 
+### 2026-11-23 — Final A par agent with a conservative X4-36-L envelope (83 rpm cap)
+
+- Why (user, poster): the linear X4-36-L envelope of the simulation (no-load 111 rpm from the catalogue, slope
+  -1.884 rpm/(N.m) through the last measured point 21.23 N.m / 71 rpm, peak 30 N.m) lets the motor drive at 83-111 rpm
+  with low torque, where the manufacturer's measured load curve (`../catalogo_myactuator/curvas/X4-36-L.csv`, 24 V) only
+  shows 83 rpm up to ~17 N.m (probably the speed setpoint of the test, but no data above 83 rpm). 01-28-15 drives the
+  cranks above 83 rpm 2.2 % of the time (max 101 rpm) and at > 21.2 N.m (extrapolated part) 0.7 %.
+- Fork `TFPDControl` `motor_max_rpm` / `motor_max_rpm_band` (`SENECA_LOCAL_CHANGES.md` 2026-11-23). Config
+  `conf_rr_apar_tf_half_df_x436_83rpm.yaml`: from 01-28-15, cap 83 rpm (band 3 rpm), lr 3e-5, ent_coef 2e-3, 60M.
+- Start policy (no training, `start_policy.py` + `eval_rr`, 32x1000): 0 falls, 0.659 m/s, RMS 7.42 deg (01-28-15 without
+  the cap: 0.664 m/s, 7.41 deg). `par_manivelas.py` (32x600): crank speed max 83-90 rpm (was up to 101; the excess over
+  83 is load / inertia, the cap only removes driving torque), torque RMS 4.7 N.m, >= 30 N.m 0.39 %.
+- Run **2026-11-23/15-53-56** (W&B `fearless-durian-52`): best val-return 360.5 @ 53.7M (`PPOJax_saved.pkl`); the last
+  validation (60M) returned 0, a validation glitch: `eval_rr` (32x1000) of both is fine. `PPOJax_saved.pkl`: 0 falls,
+  0.659 m/s, RMS 7.29 deg (`eval_rr_saved.json`); **`PPOJax_final.pkl`: 0 falls, 0.659 m/s (94 %), RMS 7.25 deg**
+  (`eval_rr.json` = `eval_rr_final.json`), same touchdown pattern as 01-28-15. `par_manivelas.py` (final, 32x600):
+  torque RMS 3.4-5.8 N.m (total 4.6), >= 30 N.m 0.30 % (BR RR1 1.8 %, at <= 46 rpm), crank speed max 77-89 rpm (p99
+  <= 88; BR RR1 46). Above the conservative envelope (min(linear, 83 rpm)) 0.95 % of the time (01-28-15: 2.2 %), at
+  > 21.2 N.m (extrapolated) 0.73 %.
+- **Final agent of the A par / X4-36-L chain: `artifacts/trained_agents_rr/2026-11-23/15-53-56/PPOJax_final.pkl`**
+  (replaces 01-28-15; the poster figures and frames in `../analisis/poster/` use it).
+
+### 2026-11-22 → 11-23 — Half-speed A par agent without motor limits, minimising torque / power
+
+- User: retrain (fine-tune) without the X4-36-L limits but minimising the motor torque, same A par mechanism.
+- Model `simulation/assets/xml/senecabot_loco_rr_apar_x436m_rigid_120.xml`: as `senecabot_loco_rr_apar_x436_nd_rigid.xml`
+  (rigid loops, PLA legs + 8 x 0.36 kg motor masses = 6.77 kg, no crank damping) with every crank ctrlrange 120 N.m
+  (`make_rr_xml --ctrl-max 120`, new option). The X4-36-L masses are kept as the (lightest) mass assumption.
+- Controller: the X4-36-L envelope and the 600 dps command limit off (`control_params` set to null); kd 25 on the
+  0.5 ms step (stable PD).
+- Reward: new fork term `torque_w * mean((tau / torque_scale)^2)` over the 8 crank motors (`SENECA_LOCAL_CHANGES.md`
+  2026-11-22): `torque_w 1.0`, `torque_scale 10` N.m (~0.25 per step for a 5 N.m RMS gait against ~4.1).
+- `conf_rr_apar_tf_half_df_tmin.yaml`: from the final X4-36-L agent 2026-11-21/01-28-15, lr 5e-5, ent_coef 2e-3, 60M.
+  Its policy without the limits (no training) falls in 30 of 32 envs (5-7 touchdowns/s): the saturation and the
+  command slew limit also smoothed its commands. Run **2026-11-22/22-19-59** (W&B `treasured-energy-49`, 60M; reward per
+  step still rising 3.63 -> 3.68 at the end): 2 falls of 32, 0.677 m/s, RMS 8.9°, touchdowns/s 1.80 / 2.62 / 1.80 / 0.98.
+  Crank motor torque per substep (`par_manivelas.py`): RMS 3.7-6.2 N.m (total 4.8; the X4-36-L-limited 01-28-15: 4.6),
+  but peaks of 43-120 N.m and crank speeds up to 146-283 rpm (p99 57-175): without the limits the average torque does
+  not drop, the policy adds short torque / speed bursts; the X4-36-L limits had acted as a free regulariser and
+  torque_w 1 (~0.23 per step) barely charges rare peaks.
+  Second stage from it with `finetune.experiment.env_params.reward_params.torque_w=3.0`, 60M: run **2026-11-22/23-39-38**
+  (W&B `pious-resonance-50`): **0 falls, 0.660 m/s, RMS 8.6°**, touchdowns/s 0.92 / 1.68 / 1.66 / 0.91, action rate 0.044.
+  Crank torque per substep: front RMS 3.3-3.8 N.m, hind RR 2 7.0-7.2 (p99 ~40, >= 30 N.m 1.7-1.8 % of the time), total
+  RMS still 4.8 N.m; peaks 38-68 N.m, crank speeds up to 118-319 rpm (p99 50-142). A stronger torque term redistributes
+  the torque (front down, hind ankles up) but does not lower the total: the gait's torque is set by the imitation, ~5 N.m
+  RMS, the same as the X4-36-L-limited agent (4.6). Without the limits the policy adds short torque / speed bursts
+  that the mean-square term barely charges; the X4-36-L limits cost nothing in average torque and the limited agent
+  imitates better (7.4° vs 8.6°).
+- Power minimisation (user, option 1): new fork term `power_w * mean((|tau * omega| / power_scale)^2)` over the crank
+  motors (`SENECA_LOCAL_CHANGES.md` 2026-11-23). Calibrated on 23-39-38 per substep: |tau omega| median 1.8 W, mean 9.2,
+  RMS 31, p99 123, max 982 W (every 10 ms, as the reward sees it: p99 113, max 505 W). `conf_rr_apar_tf_half_df_pmin.yaml`:
+  from 23-39-38, `power_w 1.0`, `power_scale 50` W (~0.38 per step for the steady gait, ~12 for a 500 W burst),
+  `torque_w 3` kept, lr 5e-5, ent_coef 2e-3, 60M. Run **2026-11-23/10-43-04** (W&B `dulcet-thunder-51`): worse. Eval: 1 fall
+  of 32, 0.646 m/s, RMS 8.8°; crank torque / power not lower (and peaks up to 120 N.m even in steady walking): discarded.
+- **Correction of the peak figures above**: most torque / speed bursts were episode-reset artifacts. 83 % of the
+  command jumps > 20 deg fall in the 5 control steps after a reset (0.5 % of the time): the robot appears in a
+  reference pose and the first actions are far from the crank pose; without the 600 dps command limit the PD jumps
+  with up to 120 N.m. `../analisis/mecanismos_rr/par_manivelas.py` now excludes 20 control steps after every reset.
+  Steady walking (32 envs x 600 steps): 01-28-15 (X4-36-L limits) torque RMS 4.6 N.m, power RMS 20.6 W / max 171 W,
+  <= 101 rpm; **23-39-38 (no limits, torque_w 3) torque RMS 4.6 N.m** (front 2.9-3.6, hind RR 2 7.0 with p99 ~40 N.m,
+  max 60), power RMS 28.8 W / max 502 W, <= 160 rpm (p99 <= 140); 10-43-04 (power term) 4.9 N.m, peaks 120 N.m,
+  3.8 kW. So the minimum-torque gait without limits has the same total torque as the X4-36-L-limited one but moves
+  load from the front cranks to the hind ankle cranks (RR 2: p99 ~40 N.m). Best agent without limits: 23-39-38.
+- New `../analisis/mecanismos_rr/par_manivelas.py`: crank motor torque / speed measured per simulation substep.
+
+### 2026-11-20 → 11-21 — Half-speed A par agent with the X4-36-L limits (mass model, motor limits, rigid loops, stable PD)
+
+- Why: with the gait of 02-59-27 the motor selection (`../analisis/mecanismos_rr/agente_apar.py`,
+  `requerimientos_agente_apar.ipynb`) no longer fits 8 x X4-36-L: the RR 2 cranks reach 130-147 rpm (X4-36-L: 111 at
+  no load) and the mass loop grows to 12.3 kg. The user chose hard limits that model the motor over a penalty.
+- Model `simulation/assets/xml/senecabot_loco_rr_apar_x436.xml`: `make_rr_xml --policy apar --motor X4-36-L
+  --pla-legs` (new options, see `../geometry_opt/README.md`): the mass model of the selection, 6.77 kg (PLA tube legs
+  ~0.15 kg each instead of 0.57-0.80 kg of MuJoCo's default density; 8 x 0.36 kg on the torso at the crank axes;
+  ctrlrange 30 N.m). `senecabot_loco_rr_apar_x436_masa.xml` (`--ctrl-from v140`): same masses, old torque ranges.
+- Controller: fork `TFPDControl` motor limits (`SENECA_LOCAL_CHANGES.md` 2026-11-20): command slew rate 600 dps,
+  X4-36-L torque-speed envelope (30 N.m, 111 rpm, -1.884 rpm/(N.m)). Checked: |torque| <= 30 N.m, cranks <= 87 rpm.
+- `start_policy.py` takes Hydra overrides. 02-59-27's own policy falls on the new model (32x1000 steps, steps alive):
+  masses only 243; + 30 N.m 134; + envelope 57; + 600 dps 64. So two stages:
+  5a `conf_rr_apar_tf_half_df_masa.yaml` (masses only, 60M), then 5b `conf_rr_apar_tf_half_df_x436.yaml` (+ limits).
+  Run 5a **2026-11-20/08-08-25** (W&B `feasible-elevator-35`, 60M in 1 h 20 min): the start fell (episodes ~110
+  steps) and recovered within ~7M steps. Result: **0 falls, 0.659 m/s, RMS 7.1°**, 2.1 % saturated, action rate 0.11,
+  touchdowns/s FR 1.45 / FL 0.89 / BR 0.85 / BL 1.66 (FL down to one per cycle).
+  Run 5b **2026-11-20/09-30-53** (W&B `flowing-sky-36`, init 08-08-25, 60M in 1 h 30 min): the start fell (episodes
+  ~70 steps) and recovered by ~18M. Result: **0 falls, 0.506 m/s (72 %), RMS 9.8°**, action rate 0.055, 1.7 %
+  saturated, **touchdowns/s 0.84 / 0.88 / 0.87 / 0.91 (one per cycle on every leg)**. Limits checked per simulation
+  substep (generate_action wrapped): torque never above the envelope (max excess 2e-6 N.m), command <= 600 dps, cranks
+  <= 88 rpm; the torque rides the envelope 30 % of the time.
+  Motor selection with its gait (`../analisis/mecanismos_rr/agente_apar.py --agent 2026-11-20/09-30-53 --xml-gait
+  senecabot_loco_rr_apar_x436.xml`): design branch -> X4-10-L (front RR 1) + X4-36-L, 6.65 kg (RR 2 at 113-115
+  rpm, 0.7 % outside the envelope); simulated cranks -> X6-50-L on all, 10.1 kg. The RR 2 cranks follow the design
+  branch, the RR 1 cranks do not (front 1-105 deg vs design 42-79; hind -52..19 vs -22..12), and the simulated motor
+  torque RMS is 10-19 N.m (X4-36-L nominal 10.5; front RR 1 at the 30 N.m peak 5-15 % of the time): thermally the
+  X4-36-L would not hold this gait. Part of the load is the inherited crank damping of the XML (1.5 N.m.s/rad).
+  Next: keep the RR 1 cranks on the design branch (joint limits / penalty) and revisit the crank damping.
+- Stage 6 `conf_rr_apar_tf_half_df_x436_rr1.yaml` (user: limit the RR 1 cranks to the design branch): model
+  `senecabot_loco_rr_apar_x436_rr1lim.xml` (`make_rr_xml ... --crank-limits rr1`: joint range on the RR 1 cranks =
+  design-branch interval over the linkage's nominal range +- 5 deg: front 30.6-81.4 deg, hind -32.1-26.3 deg; the
+  reference lies inside) and the RR 1 action range set to the same interval (`remap_action_range`; meant to keep the
+  PD from commanding past the stop, but see the result below). Start policy (no training): 2 of 32 envs fall, 0.31 m/s, RMS 13.3 deg, 18 % saturated.
+  Run **2026-11-20/11-37-48** (W&B `vague-brook-37`, init 09-30-53, 60M): **0 falls, 0.547 m/s (78 %), RMS 10.5°**,
+  touchdowns/s 0.84 / 0.89 / 0.86 / 0.88 (one per cycle), action rate 0.098, 17.8 % saturated actions. The RR 1
+  cranks stay in their interval (front 26-85 deg, hind -36..17: the soft limit lets them past by up to 4.6 deg).
+  Selection with its gait: design branch -> X4-10-L / X4-36-L, 6.65 kg, all feasible; simulated cranks -> X8-150 /
+  X6-50-L, 11.2 kg. The simulated RR 1 motor torque got WORSE: RMS 15-22 N.m, at 30 N.m 16-38 % of the time. Cause:
+  the RR 1 cranks sit within 1 deg of the stop 25-41 % of the time and push against it 21-32 % of the time (torque RMS
+  there 25-28 N.m; 63-100 % of the saturated steps are at the stop): the action range equals the joint range and
+  G(s) (K = 1.013) puts the PD target slightly past the command, so with kp 3200 the PD saturates against the stop.
+  Off the stop the RR 1 RMS is 10-20 N.m, of which the XML crank damping (1.5 N.m.s/rad) takes 6-7 N.m RMS.
+  Next: RR 1 action range a few degrees inside the stop and drop the inherited crank damping.
+- Stage 7 `conf_rr_apar_tf_half_df_x436_rr1nd.yaml` (user: both changes): model
+  `senecabot_loco_rr_apar_x436_rr1lim_nd.xml` (`make_rr_xml ... --crank-limits rr1 --no-crank-damping`: the 8 crank
+  joints get damping 0 / frictionloss 0 instead of the 1.5 N.m.s/rad / 0.2 N.m joint default; knee / ankle unchanged)
+  and the RR 1 action range = the design interval without margin (5 deg inside the stops). `finetune.remap_action_range`
+  now checks the start policy in commanded degrees (< 0.1 deg; float32 rounding grows with chained remaps: 0.033 deg
+  here). Start policy (no training): 0 falls, 0.575 m/s, RMS 10.5 deg, 24 % saturated.
+  Run **2026-11-20/13-38-26** (W&B `twilight-rain-38`, init 11-37-48, 60M): **0 falls, 0.568 m/s (81 %), RMS
+  10.5°**, one touchdown per cycle, 23 % saturated, trunk 0.263 m (ref 0.305). It did NOT fix the motor load: the RR 1
+  cranks still sit at the stop 25-46 % of the time and go past it by up to 5 deg (front 25.8 deg, stop 30.6), although
+  the command can no longer reach it: the leg load pushes the crank onto the stop while the motor pulls back saturated
+  (RR 1 torque RMS 19-26 N.m, 26-55 % of the time at 30 N.m; hind RR 2 18-21 N.m). The policy rests the stance on
+  the mechanical stop (passive support), crouched. Without crank damping the cranks reach ~100 rpm (88 before).
+  The design-branch selection (X4-10-L / X6-50-L / X4-36-L, 8.4 kg) is optimistic: the inverse dynamics credits the
+  joint-limit forces of the stops (q_limit) as known, so the crank torque it computes excludes what the stop carries.
+- Stage 8 `conf_rr_apar_tf_half_df_x436_nd.yaml` (user: option 1, remove the stops): model
+  `senecabot_loco_rr_apar_x436_nd.xml` (`make_rr_xml ... --motor X4-36-L --pla-legs --no-crank-damping`, no
+  `--crank-limits`); action ranges, motor limits and rewards as stage 7 (only the RR 1 action range keeps the command
+  on the design interval). Question: does the X4-36-L hold the RR 1 on the design branch without a stop to lean on?
+  Start policy (no training): 0 falls, 0.558 m/s, RMS 10.1 deg, 22 % saturated.
+  Run **2026-11-20/15-36-05** (W&B `warm-butterfly-39`, init 13-38-26, 60M): **0 falls, 0.608 m/s (87 %), RMS 9.9°**,
+  one touchdown per cycle, 23 % saturated (best gait of the A par half-speed chain). But the X4-36-L does NOT hold
+  the RR 1 on the design branch: the crank is outside the design interval 28-62 % of the time (> 5 deg outside
+  23-37 %), RR 1 torque RMS 15-26 N.m, at 30 N.m 7-48 % of the time, although the command stays inside. With the
+  tibia inside the linkage's nominal range (FR 96 %, FL 63 %, BR / BL 100 % of the time) the RR 1 crank is > 5 deg
+  from its design-branch angle for that tibia angle 55-79 % of the time. (Selection with this gait, design branch:
+  X4-36-L / X6-50-L front RR 2, 7.6 kg; simulated cranks: X8-150 / X6-50-L, 13.4 kg.)
+  **Correction (same day): it is NOT a branch flip** (`../analisis/mecanismos_rr/margen_punto_muerto.py`): the elbow
+  joints never change sign (0 % of the samples on the other branch, every leg). The cause is that the **closed loops
+  stretch**: the `connect` equalities (solref 0.02 = 20 ms time constant) separate by 2-5 mm (median) and up to
+  10-25 mm (p99 7-20 mm) under load, in every A par run (also 02-59-27 at 120 N.m: up to 17 mm). With 8-11 cm bars
+  that is several to tens of degrees between crank and tibia: in the simulation the mechanism behaves as if its bars
+  were elastic, so the simulated crank angles / torques (the "simulated" selection, the RR 1 at the stops) are not
+  reliable; the design-branch selection (rigid mechanism, Jacobian of the design) is the meaningful one.
+  Dead-point margins (min distance to elbow straight/folded and to transmission angle 0/180 deg; 90 = best), nominal
+  range: A par front RR 1 elbow 66 / transmission 13 deg, hind 29 / 22; front RR 2 elbow 8 / transmission 11, hind
+  18 / 18. A actual: front RR 1 46 / 13, hind 54 / 15; front RR 2 23 / 5, hind 39 / 12. On the agent's gait the
+  transmission margins are 15-23 deg. RR 1 torque factor (crank N.m per knee N.m): A par 1.1 / 0.8, A actual 2.4 / 1.7.
+- Stage 9 `conf_rr_apar_tf_half_df_x436_ndr.yaml` (user: make the loops rigid): model
+  `senecabot_loco_rr_apar_x436_nd_rigid.xml` (`make_rr_xml ... --no-crank-damping --loop-solref "0.004 1"
+  --loop-solimp "0.95 0.99 0.001"`, new options). Loop separation with 15-36-05's policy (16 envs x 350 steps):
+  default 1.9 / 14.6 / 19.7 mm (p50 / p99 / max); solref 0.004 alone 0.39 / 3.4 / 4.9; + solimp 0.95 0.99 (chosen)
+  0.21 / 0.95 / 1.2; solref 0.002 0.07 / 0.57 / 0.63 (2 steps, at the stability limit). On the rigid model 15-36-05's
+  policy falls (32/32 envs, ~95 steps, no NaN): it relied on the elastic loops.
+  Run **2026-11-20/17-07-09** (W&B `azure-butterfly-40`, init 15-36-05, 60M): slow recovery (episode length still
+  ~110 at 7M, rising from ~25M; reward per step 0.55 -> 1.3 vs ~3.3 in the elastic runs: with rigid loops the knee /
+  ankle accelerations are 2-5x higher and qacc_w / smoothness eat most of the reward). Eval: 3 falls of 32,
+  0.659 m/s, trunk 0.291 m (ref 0.305; 0.267 on the elastic model), RMS 13.1°, touchdowns/s 2.1-3.5 (hops), knee /
+  ankle qacc 123-237 rad/s². Not converged: continued with the same config for 60M more
+  (`train.py --config-name conf_rr_apar_tf_half_df_x436_ndr finetune.init_agent=artifacts/trained_agents_rr/2026-11-20/17-07-09/PPOJax_final.pkl`):
+  run `icy-glitter-41` cancelled by the user after a few minutes (no agent saved, run dir removed); to be relaunched
+  later with the same command.
+  Relaunched with `finetune.experiment.total_timesteps=100e6` (user: train it as well as possible, keep correcting):
+  run **2026-11-20/18-36-04** (W&B `twilight-butterfly-42`, 100M): **0 falls, 0.678 m/s (97 %), RMS 8.3°**, trunk
+  0.283 m, action rate 0.053, 6 % saturated, knee / ankle qacc 57-115 rad/s²; touchdowns/s FR 0.86 / FL 1.68 / BR 1.65 /
+  BL 0.88 (FL / BR: one extra ~46 mm, 0.07-0.09 s lift per cycle). With rigid loops the measurements are reliable: loop
+  separation p99 0.68 mm, cranks on the design branch (deviation p50 0.0-0.6 deg, p99 < 3.1 deg). But the X4-36-L
+  saturate (front RR 1 at 30 N.m 62-65 % of the time, hind RR 2 39-45 %, torque RMS 15-28 N.m) and the selection gives
+  X8-150 everywhere (14.5 kg), while the design-branch torque (knee / ankle torque through the Jacobian) is only 4-7 N.m
+  RMS. Not chatter at 100 Hz, not knee / ankle limits (never reached), not knee / ankle damping (0.1-1 N.m). Cause:
+  **the PD vibrates the crank rotor**: crank accelerations 1100-2300 rad/s² RMS (in every A par run; 02-59-27 up to
+  5800; only 09-30-53, with the implicit XML crank damping, 240-1250), and armature (0.01) x qacc explains the motor
+  torque with correlation 0.94-0.99. TFPDControl computes the D term explicitly: kd dt / I = 25 x 0.001 / 0.01 = 2.5 > 2,
+  numerically unstable with the Euler integrator, a limit cycle bounded by the 30 N.m saturation. With 18-36-04's policy
+  (no training), crank torque RMS / time at 30 N.m: kd 25 22.2 N.m / 32 %; kd 12 5.0 / 0.3 %; kd 8 5.3 / 0.4 %; kd 5
+  5.6 / 0.4 %; 0 falls in all; kd 12: 0.719 m/s, RMS 8.6°.
+- Stage 10 `conf_rr_apar_tf_half_df_x436_ndr_kd12.yaml`: 18-36-04 with `d_gain` 12 (kd dt / I = 1.2, damping ratio ~1.06
+  on the rotor, PD ~2 ms << tf_tau 14.6 ms), 100M. Run **2026-11-20/20-23-08** (W&B `robust-sky-43`): 0 falls,
+  0.696 m/s, crank torque RMS 5.2 N.m (0.4 % at 30 N.m): torque fixed. But RMS 10.0° (its start: 8.6°) and the
+  mid-stance foot lifts spread to every leg (touchdowns/s FR 1.63 / FL 1.57 / BR 3.20 / BL 1.65); `saved` no better
+  (RMS 10.4°).
+- Stage 11 `conf_rr_apar_tf_half_df_x436_ndr_kd12_c15.yaml`: back to 18-36-04 (best imitation), kd 12, `contact_w_sum`
+  0.5 -> 1.5 against the mid-stance lifts, 60M. Run **2026-11-20/21-36-49** (W&B `happy-blaze-44`): worse, RMS 11.9°
+  (FR ankle 26.7°), touchdowns/s 1.65-2.45 (contact weight did not remove the lifts), crank torque RMS 5.5 N.m.
+  Pattern: every training with kd 12 degraded imitation and added lifts; the D term also damps the leg at
+  touchdown. With 18-36-04's policy (no training): kd 18 at 1 ms -> 0 falls, 0.692 m/s, RMS 8.4°, crank torque RMS
+  4.8 N.m; **kd 25 at a 0.5 ms step (`timestep 0.0005`, `n_substeps 20`, kd dt / I = 1.25) -> 0 falls, 0.663 m/s,
+  RMS 8.2°, touchdowns/s 0.86 / 1.68 / 1.64 / 0.89 (= the 1 ms gait), crank torque RMS 4.7 N.m**: the policy did not
+  depend on the vibration. Saved as `artifacts/trained_agents_rr/2026-11-20/18-36-04_dt05/` (README inside).
+  Motors with that gait (rigid loops, stable PD; `agente_apar.py --agent 2026-11-20/18-36-04_dt05`): simulated motor
+  torque (actuator_force) RMS 2.9-6.0 N.m (X4-36-L nominal 10.5), p99 9-25 N.m except hind RR 1 (BR p99 = 30, at the
+  peak ~2 % of the time), cranks <= 101 rpm (111), loop p99 0.69 mm, cranks on the design branch (p99 < 3.1 deg). So in
+  this simulation the **X4-36-L is enough**, tight on the peak of the hind RR 1 (no 20 % margin). The automatic
+  selection (both variants now agree) still asks X6-50-L / X8-150 (12.3 kg) only through the peak criterion
+  (1.2 |tau|max): the inverse dynamics reconstructs hind peaks of 37-61 N.m (p99 33-46), above what the simulated motor
+  ever gave (30 N.m) while producing the same gait.
+- Stage 12 `conf_rr_apar_tf_half_df_x436_ndr_dt05.yaml`: 18-36-04_dt05 fine-tuned on the 0.5 ms step (kd 25), original
+  rewards, 60M (~2x slower per step). Run **2026-11-20/22-33-59** (W&B `scarlet-wood-45`): worse than its start again:
+  0 falls, 0.684 m/s, RMS 9.6° (FR ankle 18.8°), touchdowns/s 1.60 / 2.79 / 2.43 / 1.66, deterministic reward 3.83
+  (start ~4.0); crank torque RMS 4.7 N.m. Third fine-tune in a row that degrades a good start; std small (0.02-0.07)
+  but growing (ent_coef 0.01), speed up 0.663 -> 0.684 while the imitation got worse (rootvel_w_sum 2.0).
+- Polish: same config, `finetune.experiment.lr=3e-5 +finetune.experiment.ent_coef=2e-3
+  finetune.experiment.total_timesteps=30e6` from 18-36-04_dt05. Run **2026-11-20/23-56-01** (W&B `pleasant-meadow-46`):
+  **better than its start** (first fine-tune that improves a good gait): 0 falls, 0.667 m/s, **RMS 7.8°** (8.2), reward 4.10
+  (4.03), touchdowns/s 0.85 / 1.67 / 1.65 / 0.88 (FL / BR keep one small extra lift per cycle), action rate 0.051.
+  Motors with its gait: simulated motor torque RMS 2.9-6.1 N.m, only hind RR 1 reaches 30 N.m (1.9 % of the time; BL RR 2
+  0.5 %, FL RR 2 0.4 %), cranks <= 101 rpm, loop p99 0.69 mm, cranks on the design branch (p99 < 3 deg); the inverse-
+  dynamics selection: X4-36-L front RR 1, X6-50-L front RR 2 and hind RR 2, X8-150 hind RR 1, 10.4 kg (peak criterion).
+  Second polish round from it (same overrides): run **2026-11-21/00-44-17** (W&B `radiant-universe-47`): 0 falls,
+  0.667 m/s, **RMS 7.56°**, reward 4.13, touchdowns/s 0.85 / 1.67 / 1.64 / 0.88, crank torque RMS 4.7 N.m.
+  Third round from it (stop when a round gains < 0.2 deg): run **2026-11-21/01-28-15** (W&B `revived-forest-48`): 0 falls,
+  0.664 m/s, **RMS 7.41°** (-0.15: polishing stopped), reward 4.14, action rate 0.049, 5.7 % saturated, touchdowns/s
+  0.85 / 1.66 / 1.64 / 0.88.
+- **Final agent of this chain: `artifacts/trained_agents_rr/2026-11-21/01-28-15/PPOJax_final.pkl`** (revived-forest-48):
+  A par linkage, rigid loops, X4-36-L mass model (6.77 kg) and limits (30 N.m, torque-speed envelope, 600 dps), stable
+  PD (kd 25 on a 0.5 ms step), half-speed longer-stance reference. 0 falls in 32x1000 steps, 0.664 m/s (95 % of 0.70),
+  knee / ankle RMS 7.4° (fresh-salad-25: 8.3°), trunk 0.284 m. Motors with its gait: simulated motor torque RMS 3.1-6.0
+  N.m (X4-36-L nominal 10.5), only hind RR 1 at the 30 N.m peak (1.9 % of the time), cranks <= 100 rpm (111), loop p99
+  0.70 mm, cranks on the design branch (p99 <= 3.1 deg): **in this simulation 8 x X4-36-L carry the gait**, without the
+  20 % peak margin on the hind RR 1. The inverse-dynamics selection (peak criterion) asks X4-36-L front RR 1, X6-50-L
+  front RR 2, X8-150 hind (11.5 kg). Remaining: FL / BR one small extra foot lift per cycle (~4-5 cm).
+  Lessons of the chain: (1) the MuJoCo default loop solref (0.02) let the closed loops stretch up to ~2 cm: use
+  `--loop-solref "0.004 1" --loop-solimp "0.95 0.99 0.001"`; (2) TFPDControl's explicit D term needs kd dt / I < 2
+  (kd 25, armature 0.01 -> timestep <= 0.8 ms; 0.5 ms used), otherwise the PD vibrates the crank rotor and the motor
+  torque is inflated; (3) to polish a good agent use lr 3e-5 and ent_coef 2e-3 (lr 1e-4 / ent_coef 0.01 degraded it
+  three times in a row).
+
+### 2026-11-19 — "A par" linkage, G(s), half-speed gait
+
+- **Model** `simulation/assets/xml/senecabot_loco_rr_apar.xml`: `python -m geometry_opt.make_rr_xml --policy apar
+  --ctrl-from v140` (from `simulacion/`). Same as `senecabot_loco_rr.xml` except the bar mechanisms: linkage "A par"
+  (`../geometry_opt/results/linkage_apar.csv` = `../analisis/dimensionamiento_rr/results/mecanismo/linkage_combo_5_10.csv`,
+  front w=5 + hind w=10). Same masses, damping and torque limits (the user asked for only the link lengths + G(s)).
+  `make_rr_xml --policy` now also takes `apar` or a .csv path; `--ctrl-from` copies another design's torque ranges.
+- **Reference** `data/processed_data/trajectory_adapted_rr_apar_0p70.npz`: `trajectory_generation_rr --policy apar
+  --xml <that xml> --root-speed keep --time-scale 2`. New `--time-scale k` (default 1 = unchanged, verified
+  bit-identical): the same joint / root / foot paths k times slower (cubic spline on positions, slerp on the root
+  quaternion, root velocity / k, joint velocities re-differentiated; same 200 Hz). Cycle 0.635 -> 1.27 s, root
+  1.40 -> 0.70 m/s ("half-speed gait" of `../analisis/mecanismos_rr/`); even frames equal the 1.40 m/s reference,
+  joint-velocity RMS/p99 x0.50. New `--xml`: the RR model the linkage belongs to.
+- **Env**: fork `SenecaBotRR(xml_file=...)` (see `SENECA_LOCAL_CHANGES.md`), set as `env_params.xml_file`.
+- **Start policy** (`finetune.fit_actor_head_to_init_gait`, new options): `ik_linkage: apar` fits the actor output
+  layer to the A par crank angles that, by inverse kinematics on the design branch, put the knees / ankles where the
+  init agent (20-50-08, A actual) puts them (the observation is knee / ankle, the same for every linkage);
+  `init_reference` runs the init agent on its own reference. All of 20-50-08's gait is reachable with A par.
+- **Config** `conf_rr_apar_tf.yaml`: fine-tune of 20-50-08, TFPDControl with A par action ranges (union L/R of the IK
+  of 20-50-08's gait and of the A par reference, +10 %), `init_std 0.15`, `rootvel_w_exp 10`, 100M.
+- Run **2026-11-19/23-41-46** (W&B `k0xxm90p`, 100M in 2.3 h): head fit R² 0.994-0.999, 0 % of targets outside the
+  action range. Result: 0 falls in 32x1000 steps, knee/ankle RMS 7.4° (FL ankle 19°, bias -14°), ~0.86
+  touchdowns/s (BL 1.64), trunk 0.265 m (ref 0.305), 4 % saturated actions, but **speed -0.03 m/s** (ref 0.70): it
+  steps in place. The half-cadence reference keeps the 1.40 m/s stride (0.89 m per 1.27 s cycle, 4.4x its no-slip
+  foot sweep), so imitating the joints does not move the robot, and with `rootvel_w_sum 0.5` / `rootvel_w_exp 10`
+  walking at 0.70 m/s paid only ~0.4 per step more than standing (total ~2.3).
+- A fine-tune of 23-41-46 with `rootvel_w_sum 2.0` / `rootvel_w_exp 8` (W&B `desert-river-28`) was stopped at 35M
+  (per-step reward suggested ~0.05 m/s) when the user chose a two-stage fine-tune of fresh-salad-25 (= 20-50-08)
+  instead of changing the reference stride:
+  1. `conf_rr_apar_tf_1p40.yaml`: only the XML changes (A par, head refitted by IK), on the A par version of the
+     same 1.40 m/s reference (`trajectory_adapted_rr_apar_1p40.npz`; the 0.70 one is this file time-stretched x2)
+     with 20-50-08's own weights, 60M. Run **2026-11-19/21-53-36** (W&B `icy-microwave-29`): 0 falls, RMS 7.6°,
+     1.67 touchdowns/s on every foot, but **-0.13 m/s** (ref 1.40): the mechanism change alone already loses the
+     forward gait. `start_policy.py` (new: saves a fine-tune's start policy as a .pkl, no training) showed why: the
+     fitted start policy falls after 12 steps (0.12 s) in all 32 envs, also deterministic; 20-50-08's own start on
+     A actual lasted 0.4 s. On the first steps it commanded ~the action center (the fit skipped the first 20 steps
+     and 20-50-08 never falls, so it never saw reset states); with `skip_steps 0`, `n_envs 2048`, `n_steps 120`
+     the commands point the right way but far from the reset pose (front RR 2 and FL RR 1 saturated from step 0,
+     front-left leg collapses): 20-50-08's gait is not the reference's (FL ankle bias -14°, RMS 18°) and on A par
+     the transient knocks it down. So PPO relearns balance almost from scratch and, with `rootvel_w_sum 0.5`,
+     ends on the in-place / backward optimum (as 06-43-54 / 08-21-19).
+     Rerun with `rootvel_w_sum 2.0`, `rootvel_w_exp 4` (standing 0.15, 1.1 m/s 1.8) and the refit with reset
+     states: **2026-11-19/23-08-29** (W&B `frosty-resonance-30`, 60M in 55 min): **1.34 m/s (96 %), 0 falls in 32x1000 steps,
+     knee/ankle RMS 9.7°, 1.66-1.67 touchdowns/s on every foot**, but jerky: 18 % saturated actions, action rate
+     0.26 (20-50-08 0.12), ankle qacc 137-255 rad/s².
+  2. `conf_rr_apar_tf_half.yaml`: 23-08-29 on `trajectory_adapted_rr_apar_0p70.npz`, `rootvel_w_sum 2.0` /
+     `rootvel_w_exp 8` (0.67 at 1.34 m/s, 0.54 standing, 2.0 at 0.70), `action_rate_w` / `action_jerk_w` 0.5, 60M.
+     Run **2026-11-20/00-05-50** (W&B `dainty-frog-31`, 60M in 1 h): **0 falls, 0.67 m/s (96 % of 0.70), RMS 9.9°**,
+     knees / ankles at the reference's 0.79 Hz, action rate 0.15, but 12.8 % saturated actions: the cranks want
+     angles outside the action range (unclipped commands down to -1.8 / up to +2.1, e.g. FR RR 1 to -15° against a
+     range of 26-131°). Touchdowns/s FR 1.64, FL 2.25, BR 0.88, BL 1.66 against 0.79: the extra touchdowns are
+     support taps during the reference's swing (the agent's foot is down 17-47 % of the reference swing, 88-100 %
+     of its stance). The time-stretched reference keeps the sheep's 1.40 m/s duty factor (label stance 33-48 %),
+     which at 0.70 m/s leaves too few feet on the ground; fixing that would mean changing the reference.
+  3. `conf_rr_apar_tf_half_range.yaml`: wider action range (union L/R of stage 2's range and its unclipped commands
+     p0.2-p99.8, +10 %). New `finetune.remap_action_range`: rescales the output layer and `log_std` so the start
+     policy commands the same angles (checked, max diff 6e-4 action units, float32 rounding). The start policy
+     alone (`start_policy.py`, no training) already gives 0 falls, 0.68 m/s, RMS 9.9°, **0.02 % saturated**.
+     `action_rate_w` / `action_jerk_w` 0.5 -> 1.0 (same angle step = smaller action step), 40M.
+     Run **2026-11-20/01-22-23** (W&B `revived-butterfly-32`, 40M): smoother but worse imitation: 0 falls, 0.59 m/s,
+     RMS 11.6° (ankles 14-19°), 0.6 % saturated, touchdowns/s FR 1.66 / FL 0.95 / BR 1.63 / BL 0.88. The doubled
+     smoothness weight traded imitation for smoothness. Its `PPOJax_saved.pkl` falls in all 32 envs.
+     The start policy is kept as `artifacts/trained_agents_rr/2026-11-20/00-05-50_wide_range/` (README inside).
+     Rerun with `action_rate_w` / `action_jerk_w` 0.5 (command-line overrides
+     `finetune.experiment.env_params.reward_params.action_rate_w=0.5 ...action_jerk_w=0.5`): **2026-11-20/02-12-39**
+     (W&B `driven-dream-33`, 40M): 0 falls, 0.667 m/s, RMS 10.0°, 1.1 % saturated, action rate 0.09, touchdowns/s
+     FR 0.88 / FL 2.08 / BR 0.87 / BL 1.68 (ref 0.79): FR lost its extra tap, FL / BL keep them.
+  4. The user asked for results like fresh-salad-25 (20-50-08: RMS 8.3°, ~1 touchdown per cycle) and agreed to
+     change the reference "if it does not look unnatural". New `trajectory_generation_rr --swing-scale s` (with
+     `--time-scale k`; `_leg_time_warp`): each leg's swing lasts s times its input swing (instead of k) and its
+     stance takes the rest of the cycle, as animals do when they walk slower (swing time ~constant, stance grows).
+     Every leg keeps exactly the input's joint path (all its joints, loops closed: 2e-6 m); only the timing within
+     the cycle changes (Gaussian-smoothed rate, sigma 6 input frames, anchored at mid-swing so the footfall
+     sequence is kept); the root keeps the uniform stretch. The input must be exactly periodic (127 frames, checked).
+     `trajectory_adapted_rr_apar_0p70_df.npz` = `--time-scale 2 --swing-scale 1.25`: stance label 33-48 % -> 50-62 %,
+     foot below 37 mm 5-14 % -> 11-18 %, one foot in stance 41 % -> 1 % of the cycle (2 / 3 feet 76 / 22 %; figures
+     and script in `../analisis/referencia_media_velocidad/`), p99
+     joint speeds between the 0.70 and the 1.40 references (front knee 3.1 rad/s, front ankle 7.8). Hind feet dip
+     4-7 mm lower at the end of stance (BR 23 mm, 2 mm into the floor) since the root keeps its uniform timing.
+     `conf_rr_apar_tf_half_df.yaml`: 02-12-39 on that reference, rewards as stage 3b, 60M.
+     Run **2026-11-20/02-59-27** (W&B `upbeat-elevator-34`, 60M in 1 h): **0 falls, 0.654 m/s (93 %), knee/ankle RMS
+     7.0°** (ankles 5.8-9.6°, was 11-15°), 0.6 % saturated, action rate 0.095, trunk 0.274 m (ref 0.305).
+     Compared with fresh-salad-25 (20-50-08 at 1.40 m/s: 80 %, RMS 8.3°, 0.9 % saturated, action rate 0.12) it is
+     equal or better on every metric. Touchdowns/s FR 1.63 / FL 1.67 / BR 0.86 / BL 1.66 (ref 0.79), but the
+     foot-height traces show one main swing per cycle on every leg: on FR / FL the extra "touchdown" is a 2 cm,
+     0.03 s scuff while lowering the foot; on BL it is the reference's hind-stance hump (after the double-dip
+     flattening the hind foot of the reference rests on a ~50 mm plateau with a bump, above the 37 mm contact
+     height), which the agent copies by lifting the foot again after touching down. BR is clean.
+     Start of this stage = 02-12-39 (the stretched reference); the change of reference alone cut the RMS by 3°.
+
 ### 2026-11-11 — RR fine-tune with position control through the MyActuator transfer function
 
 New config `simulation/training/conf_rr_finetune_tf.yaml`: fine-tune of the chosen RR agent
@@ -218,6 +533,36 @@ The init agent used torque control, so `finetune.py` got a `finetune.reset_actor
 the actor: start action 0 = center pose; the start check then compares only the value). With it the run is close
 to a from-scratch training: `init_std 0.3`, `action_rate_w / action_jerk_w 0.1`, 100M steps.
 Run: `python simulation/training/train.py --config-name conf_rr_finetune_tf`.
+
+- First complete run **2026-11-11/06-43-54** (100M, `rootvel_w_exp 20` inherited from 17-37-28): 0 falls in
+  32×1000 steps, knee/ankle RMS 5.4° (17-37-28: 9.6°), 1.67 touchdowns/s per foot, but **speed −0.34 m/s**: it
+  learned the leg motion and never to move forward. The speed term is `exp(-w * mean((v - v_ref)^2))` over
+  (vx, vy, yaw rate), ≈ 2e-6 for a robot standing still with w = 20, so it gives no gradient to a policy that
+  starts from the center pose. The YAML now sets the from-scratch value `rootvel_w_exp: 4.0` (0.074 at rest).
+  (An earlier attempt, 2026-11-10/22-21-31, was killed at 15M by an out-of-memory caused by a second GPU process.)
+- Second run **2026-11-11/08-21-19** (`rootvel_w_exp 4`): same result, 0 falls, RMS 5.4°, **speed −0.34 m/s**, so
+  the speed weight was not the cause. Diagnosis (foot loops x/z relative to the trunk, contact = foot site < min+3 mm):
+  17-37-28 sweeps the planted foot backwards at −0.6 m/s relative to the trunk (fat loops, same orientation as the
+  reference); the TF agent's loops are collapsed (signed area 0–0.5× the reference, hind ones flat or reversed) and the
+  planted foot moves *forwards* (+0.25…+0.34 m/s), pushing the body back. The reference has no real stance (its foot
+  touches the ground at one point of the loop: kinematic reference at 7× the no-slip speed), so imitation does not fix
+  the direction; with the actor head reset, PPO lands on the collapsed-loop optimum where the speed term is ~0.01.
+- **Fix (user chose: start from 17-37-28's gait).** `finetune.actor_head_from_init` (new,
+  `finetune.py::fit_actor_head_to_init_gait`) replaces `reset_actor_head`: 17-37-28 runs deterministically in its own
+  torque env (512 envs × 300 steps); the actor output layer is refitted by ridge least squares, on the init agent's
+  last hidden layer, to the action whose steady-state TFPDControl output is the crank angle `lead_steps` (2 = lag of
+  G(s)) control steps ahead. R² 0.993–1.0. Building it showed that **17-37-28 swings the RR 1 cranks over 60–120°**
+  (e.g. fl_rr1 −87…+34°, reference −12…+4°) with the knees still on the reference (the RR 1 linkage is insensitive
+  away from the reference pose, and left/right use different crank branches: fr_rr1 median +1°, fl_rr1 −38°). The
+  old action range (center ± 1.5× the reference half range) left 34 % of that gait outside |a| ≤ 1, so the YAML now
+  uses the union of 17-37-28's and the reference's crank ranges +10 % (`action_center_deg` / `action_half_range_deg`)
+  and `init_std 0.15`. Closed-loop check of the fitted start policy without PPO: it still falls every ~0.4 s, also
+  with an ideal G(s) (a stiff position servo is not the torque controller 17-37-28 balanced with; 17-37-28 itself
+  with a 20 ms torque delay falls 123 times in 32×600 steps), so PPO has to learn the balance; the fit gives it the
+  forward gait and the crank range. Run **2026-11-11/20-50-08** (100M, best val-return 198.8 at the end):
+  **1.125 m/s (80 % of the reference), 0 falls in 32×1000 steps, knee/ankle RMS 8.3°** (17-37-28: 1.156 m/s, 9.6°),
+  torso 0.274 m, 1.66–1.70 touchdowns/s except BR 2.42 (the known hind rebound), 0.9 % saturated actions.
+  This is the TF agent used in `../analisis/energia_rr/`.
 
 ### 2026-11-10 — moved into the unified `Tesis-Senecabot` repository
 

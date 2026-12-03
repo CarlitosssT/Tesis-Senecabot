@@ -1,0 +1,46 @@
+# STAGE 3 (2026-11-20): the half-speed A par + G(s) agent of stage 2 (conf_rr_apar_tf_half.yaml, run
+# 2026-11-20/00-05-50: 0 falls, 0.67 m/s of 0.70, RMS 9.9 deg) commanded its crank angles at the limit of the action
+# range 12.8 % of the time (raw actions down to -1.8 / up to +2.1; the range was the IK of 20-50-08's gait + 10 %).
+# Wider range = union (left / right) of the old range and of stage 2's unclipped commands (p0.2-p99.8), +10 %.
+# finetune.remap_action_range rescales the output layer so the start policy commands the same angles.
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_range
+#
+# Smoothness: with a wider range the same angle step is a smaller action step (h_old / h_new = 0.48-0.76, squared
+# ~0.43 on average), so action_rate_w / action_jerk_w 0.5 -> 1.0 keep about the same penalty in angle.
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/00-05-50/PPOJax_final.pkl   # stage 2 (A par, 0.70 m/s)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70.npz             # A par, half speed
+  curriculum_frac: null
+  init_std: null            # learned std, rescaled with the range
+  remap_action_range: true
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 40e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      control_params:
+        # Order: fr_rr1, fr_rr2, fl_rr1, fl_rr2, br_rr1, br_rr2, bl_rr1, bl_rr2 (stage 2: 78.77 / -131.06 / -2.05 /
+        # -54.73 +- 52.66 / 55.53 / 27.59 / 32.56)
+        action_center_deg: [58.70, -120.30, 58.70, -120.30, 5.87, -49.78, 5.87, -49.78]
+        action_half_range_deg: [87.09, 72.92, 87.09, 72.92, 56.94, 43.04, 56.94, 43.04]
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 1.0
+        action_jerk_w: 1.0

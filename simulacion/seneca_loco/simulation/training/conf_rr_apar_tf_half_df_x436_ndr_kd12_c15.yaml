@@ -1,0 +1,42 @@
+# STAGE 11 (2026-11-20): as stage 10 (conf_rr_apar_tf_half_df_x436_ndr_kd12.yaml: rigid loops, X4-36-L limits,
+# d_gain 12) but with a stronger contact-pattern term. Stage 10 (run 2026-11-20/20-23-08) fixed the motor torque
+# (crank RMS 5.2 N.m, 0.4 % at 30 N.m) but its 100M of training spread the small mid-stance foot lifts (~4-5 cm) to
+# every leg (touchdowns/s 1.6-3.2 vs 0.79) and raised the RMS to 10.0 deg; its own start (18-36-04's policy with
+# kd 12) had RMS 8.6 deg and clean FR / BL. Here: start again from 18-36-04 and contact_w_sum 0.5 -> 1.5 (a foot that
+# lifts during the reference's stance loses 1.5 / 4 per step instead of 0.5 / 4).
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436_ndr_kd12_c15
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/18-36-04/PPOJax_final.pkl   # stage 9 continuation (twilight-butterfly-42)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_nd_rigid.xml
+      control_params:
+        d_gain: 12.0
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5
+        contact_w_sum: 1.5

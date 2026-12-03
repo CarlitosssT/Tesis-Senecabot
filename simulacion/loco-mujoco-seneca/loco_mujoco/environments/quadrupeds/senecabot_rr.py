@@ -27,6 +27,16 @@ class SenecaBotRR(SenecaBot):
 
     LEGS = ("fr", "fl", "br", "bl")
 
+    def __init__(self, xml_file=None, **kwargs):
+        """[SENECA LOCAL CHANGE 2026-11-19] `xml_file`: another RR model in the same XML folder (e.g.
+        senecabot_loco_rr_apar.xml, other linkage / motors); None = senecabot_loco_rr.xml."""
+        if xml_file is not None:
+            self.XML_PATH = self.XML_PATH.parent / xml_file          # instance attribute: also used by init_qpos
+            assert self.XML_PATH.exists(), f"{self.XML_PATH} not found"
+            if kwargs.get("spec") is None:
+                kwargs["spec"] = self.XML_PATH
+        super().__init__(**kwargs)
+
     @staticmethod
     def _get_observation_specification(spec: MjSpec) -> List[ObservationType]:
         legs = SenecaBotRR.LEGS

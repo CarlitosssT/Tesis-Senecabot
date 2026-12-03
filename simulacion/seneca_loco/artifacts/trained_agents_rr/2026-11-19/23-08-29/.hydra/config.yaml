@@ -1,0 +1,51 @@
+wandb:
+  project: deepmimic_senecabot_rr
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-11/20-50-08/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_1p40.npz
+  curriculum_frac: null
+  init_std: 0.15
+  actor_head_from_init:
+    lead_steps: 2
+    ik_linkage: apar
+    init_reference: data/processed_data/trajectory_adapted_rr_1p40.npz
+    skip_steps: 0
+    n_envs: 2048
+    n_steps: 120
+  experiment:
+    total_timesteps: 60000000.0
+    lr: 0.0001
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar.xml
+      control_type: TFPDControl
+      control_params:
+        p_gain: 3200.0
+        d_gain: 25.0
+        action_center_deg:
+        - 78.77
+        - -131.06
+        - 78.77
+        - -131.06
+        - -2.05
+        - -54.73
+        - -2.05
+        - -54.73
+        action_half_range_deg:
+        - 52.66
+        - 55.53
+        - 52.66
+        - 55.53
+        - 27.59
+        - 32.56
+        - 27.59
+        - 32.56
+        tf_gain: 1.0129645664540181
+        tf_tau: 0.014612171384488929
+        tf_delay: 0.005340280763591637
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 4.0

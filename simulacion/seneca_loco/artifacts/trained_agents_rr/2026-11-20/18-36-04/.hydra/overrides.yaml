@@ -1,0 +1,2 @@
+- finetune.init_agent=artifacts/trained_agents_rr/2026-11-20/17-07-09/PPOJax_final.pkl
+- finetune.experiment.total_timesteps=100e6

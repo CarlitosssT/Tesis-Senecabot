@@ -1,0 +1,2 @@
+- finetune.init_agent=artifacts/trained_agents_rr/2026-11-22/22-19-59/PPOJax_final.pkl
+- finetune.experiment.env_params.reward_params.torque_w=3.0

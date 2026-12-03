@@ -21,6 +21,20 @@ Discretisation, at the simulation step dt (the controller runs with the simulati
 Unlike PDControl, the action is not scaled to the joint range (the RR crank joints are unlimited): action a in [-1, 1]
 maps to  center + a * half_range  per actuator (radians; given in degrees in the config).
 At reset the filter and the delay buffer are set to the current joint angle, so the actuators start at rest.
+
+[SENECA LOCAL CHANGE 2026-11-20] Optional motor limits (all off by default, behaviour unchanged):
+  * cmd_max_speed_dps: the commanded angle moves at most this fast (slew-rate limit before G(s)), as the trajectory
+    playback of the real motor (hardware/myactuator_esp32: 600 dps);
+  * motor_peak_torque, motor_no_load_rpm, motor_env_slope_rpm_per_Nm: torque-speed envelope of the motor
+    (analisis/energia_rr/motores.Motor): in the motor quadrant (torque and speed of the same sign) the torque is
+    limited to  min(peak, (no_load - |omega|) / -slope)  (0 at the no-load speed); braking up to the peak. Applied
+    to the PD torque before the ctrlrange clip.
+
+[SENECA LOCAL CHANGE 2026-11-23] Optional speed cap of the envelope (off by default): motor_max_rpm, with the envelope on,
+  also limits the driving torque to  (max_rpm - |omega|) * peak / band  (full peak `band` rpm below the cap, 0 at the
+  cap), so the motor cannot drive the joint faster than max_rpm (braking is still allowed up to the peak). Used to
+  model the X4-36-L conservatively by its measured load curve (83 rpm up to ~17 N.m) instead of the catalogue no-load
+  speed (111 rpm).
 """
 from typing import Any, List, Tuple, Union
 from types import ModuleType
@@ -53,6 +67,12 @@ class TFPDControl(ControlFunction):
                  tf_gain: float = 1.0129645664540181,
                  tf_tau: float = 0.014612171384488929,
                  tf_delay: float = 0.005340280763591637,
+                 cmd_max_speed_dps: Union[float, None] = None,
+                 motor_peak_torque: Union[float, List[float], None] = None,
+                 motor_no_load_rpm: Union[float, List[float], None] = None,
+                 motor_env_slope_rpm_per_Nm: Union[float, List[float]] = 0.0,
+                 motor_max_rpm: Union[float, List[float], None] = None,
+                 motor_max_rpm_band: float = 3.0,
                  **kwargs: Any):
         """
         Args:
@@ -62,6 +82,11 @@ class TFPDControl(ControlFunction):
                 center + a * half_range.
             tf_gain, tf_tau [s], tf_delay [s]: K, tau and Td of G(s). tf_tau <= 0 disables the lag, tf_delay = 0 the
                 delay (tf_gain = 1, tf_tau = 0, tf_delay = 0 is a plain PD on the commanded angle).
+            cmd_max_speed_dps: [SENECA LOCAL CHANGE 2026-11-20] slew-rate limit of the commanded angle [deg/s]; None = off.
+            motor_peak_torque [N.m], motor_no_load_rpm [rpm], motor_env_slope_rpm_per_Nm [rpm/(N.m), <= 0]:
+                [SENECA LOCAL CHANGE 2026-11-20] torque-speed envelope (scalar or one per actuator); None = off.
+            motor_max_rpm [rpm], motor_max_rpm_band [rpm]: [SENECA LOCAL CHANGE 2026-11-23] speed cap of the envelope
+                (needs motor_peak_torque); None = off.
         """
         n = len(env._action_indices)
         self._jnt_names, ctrl_ranges = [], []
@@ -95,6 +120,26 @@ class TFPDControl(ControlFunction):
         self._delay_frac = d - self._delay_int
         self._n_buf = self._delay_int + 2
 
+        # [SENECA LOCAL CHANGE 2026-11-20] motor limits
+        self._cmd_step = None if cmd_max_speed_dps is None else float(np.deg2rad(cmd_max_speed_dps)) * self._dt
+        self._env = motor_peak_torque is not None
+        if self._env:
+            assert motor_no_load_rpm is not None, "motor_peak_torque needs motor_no_load_rpm"
+            rpm = 2 * np.pi / 60
+            self._peak = per_actuator(motor_peak_torque, "motor_peak_torque")
+            self._w_nl = per_actuator(motor_no_load_rpm, "motor_no_load_rpm") * rpm                      # rad/s
+            slope = per_actuator(motor_env_slope_rpm_per_Nm, "motor_env_slope_rpm_per_Nm") * rpm         # rad/s per N.m
+            assert np.all(slope <= 0), "motor_env_slope_rpm_per_Nm must be <= 0"
+            self._inv_slope = np.where(slope < 0, -1.0 / np.where(slope < 0, slope, -1.0), 1e9)         # N.m per rad/s (vertical envelope: 1e9)
+        # [SENECA LOCAL CHANGE 2026-11-23] speed cap of the envelope
+        self._cap = motor_max_rpm is not None
+        if self._cap:
+            assert self._env, "motor_max_rpm needs the torque-speed envelope (motor_peak_torque)"
+            assert motor_max_rpm_band > 0, "motor_max_rpm_band must be > 0"
+            rpm = 2 * np.pi / 60
+            self._w_max = per_actuator(motor_max_rpm, "motor_max_rpm") * rpm                              # rad/s
+            self._k_cap = self._peak / (float(motor_max_rpm_band) * rpm)                                 # N.m per rad/s
+
         super().__init__(env, -np.ones(n), np.ones(n), **kwargs)
 
     @property
@@ -125,6 +170,9 @@ class TFPDControl(ControlFunction):
         assert_backend_is_supported(backend)
         state = carry.control_func_state
         command = self._center + action * self._half_range                        # commanded angle [rad]
+        if self._cmd_step is not None:          # [SENECA LOCAL CHANGE 2026-11-20] slew-rate limit of the command
+            prev = state.delay_buf[0]
+            command = prev + backend.clip(command - prev, -self._cmd_step, self._cmd_step)
 
         # delay: newest command first, interpolate between the two samples around Td
         buf = backend.concatenate([command[None, :], state.delay_buf[:-1]], axis=0)
@@ -138,6 +186,14 @@ class TFPDControl(ControlFunction):
         # stiff PD on the filtered angle, saturated at the motor torque limits
         torque = (self._p_gain * (filt - data.qpos[self._qpos_ids])
                   - self._d_gain * data.qvel[self._qvel_ids])
+        if self._env:                           # [SENECA LOCAL CHANGE 2026-11-20] torque-speed envelope
+            w = data.qvel[self._qvel_ids]
+            drive = backend.clip((self._w_nl - backend.abs(w)) * self._inv_slope, 0.0, self._peak)
+            if self._cap:                       # [SENECA LOCAL CHANGE 2026-11-23] speed cap
+                drive = backend.minimum(drive, backend.clip((self._w_max - backend.abs(w)) * self._k_cap, 0.0, self._peak))
+            upper = backend.where(w > 0, drive, self._peak)
+            lower = -backend.where(w < 0, drive, self._peak)
+            torque = backend.clip(torque, lower, upper)
         torque = backend.clip(torque, self._ctrl_ranges[:, 0], self._ctrl_ranges[:, 1])
 
         carry = carry.replace(control_func_state=TFPDControlState(filt=filt, delay_buf=buf))

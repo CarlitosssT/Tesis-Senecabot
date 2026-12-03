@@ -1,0 +1,41 @@
+# STAGE 5a (2026-11-20): the half-speed A par + G(s) agent (2026-11-20/02-59-27) on the mass model of the motor
+# selection, WITHOUT the motor limits yet (stage 5b, conf_rr_apar_tf_half_df_x436.yaml, adds them).
+#
+#   python -m geometry_opt.make_rr_xml --policy apar --motor X4-36-L --pla-legs --ctrl-from v140 \
+#          --out seneca_loco/simulation/assets/xml/senecabot_loco_rr_apar_x436_masa.xml     # from simulacion/
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_masa
+#
+# Why two stages: 02-59-27's own policy falls on the new model even without the limits (start_policy.py + eval_rr,
+# 32 envs x 1000 steps: masses only 243 steps alive; + 30 N.m 134; + envelope 57; + 600 dps 64). The legs get much
+# lighter (PLA tubes, ~0.15 kg instead of 0.57-0.80 kg) and the torso heavier (+ 8 x 0.36 kg); total 6.77 kg.
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/02-59-27/PPOJax_final.pkl   # stage 4 (upbeat-elevator-34)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_masa.xml
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

@@ -6,14 +6,18 @@ needed). Format: ';' separator, decimal comma, UTF-8 BOM, 'N/A' for missing. Sin
 diameter/length/radius columns and links to characteristic curves (see catalogo_myactuator/README.md); they are
 not used here yet, so motors still enter the dynamic model as point masses.
 Note: the column `rated_voltage_A` is the rated CURRENT; it is renamed.
+Since 2026-11-12 the column `discontinued` (yes/no) marks the motors MyActuator no longer sells (X6-7, X6-40, X8-25,
+X10-100); load() leaves them out unless include_discontinued=True.
 """
 import pandas as pd
 
 from . import config as C
 
 
-def load(path=C.CATALOG_CSV):
+def load(path=C.CATALOG_CSV, include_discontinued=False):
     df = pd.read_csv(path, sep=";", decimal=",", encoding="utf-8-sig", na_values=["N/A"])
+    if not include_discontinued and "discontinued" in df:
+        df = df[df["discontinued"].astype(str).str.strip().str.lower() != "yes"]
     df = df.rename(columns={"rated_voltage_A": "rated_current_A"})
     df["motor_name"] = df["motor_name"].str.strip()
     df["model"] = df["motor_name"].str.replace("MyActuator ", "", regex=False)

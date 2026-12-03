@@ -1,0 +1,43 @@
+# STAGE 12 (2026-11-20): the rigid-loop half-speed A par agent with the X4-36-L limits on a 0.5 ms simulation step
+# (control still 100 Hz). With 1 ms the explicit PD derivative of TFPDControl (kd 25, armature 0.01) was numerically
+# unstable (kd dt / I = 2.5 > 2) and vibrated the crank rotors (crank torque RMS 22 N.m, 32 % at 30 N.m). Lowering kd
+# (stages 10-11, kd 12) removed it but left the legs underdamped and the training degraded the gait (RMS 10-12 deg,
+# foot lifts on every leg). With 0.5 ms and the original kd 25 (kd dt / I = 1.25): 18-36-04's policy, no training,
+# crank torque RMS 4.7 N.m, 0.4 % at 30 N.m, and the same gait (0 falls, 0.663 m/s, RMS 8.2 deg).
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436_ndr_dt05
+#
+# Start: artifacts/trained_agents_rr/2026-11-20/18-36-04_dt05 (= 18-36-04's weights saved with this env, README inside).
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/18-36-04_dt05/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_nd_rigid.xml
+      timestep: 0.0005
+      n_substeps: 20
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

@@ -1,0 +1,45 @@
+# STAGE 10 (2026-11-20): the rigid-loop half-speed A par agent with the X4-36-L limits (stage 9 continuation, run
+# 2026-11-20/18-36-04: 0 falls, 0.678 m/s, RMS 8.3 deg) with the PD derivative gain of TFPDControl lowered 25 -> 12.
+#
+# Why: the crank motors spent most of their torque vibrating their own rotor (crank accelerations 1100-2300 rad/s^2
+# RMS; armature 0.01 x qacc explained the motor torque with correlation 0.94-0.99). The PD derivative term is computed
+# explicitly by the controller and kd * dt / I = 25 * 0.001 / 0.01 = 2.5 > 2 is numerically unstable with the Euler
+# integrator: the PD oscillated in a limit cycle bounded by the 30 N.m saturation (the XML crank damping, integrated
+# implicitly, had partly hidden it until stage 7 removed it). kd 12: kd dt / I = 1.2, damping ratio ~1.06 on the
+# rotor, PD time constant ~2 ms << tf_tau 14.6 ms. With 18-36-04's policy (no training): crank torque RMS 22.2 -> 5.0
+# N.m, at 30 N.m 32 -> 0.3 % of the time, 0 falls, 0.719 m/s, RMS 8.6 deg (FL / BR 2.3-2.4 touchdowns/s).
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436_ndr_kd12
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/18-36-04/PPOJax_final.pkl   # stage 9 continuation (twilight-butterfly-42)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 100e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_nd_rigid.xml
+      control_params:
+        d_gain: 12.0
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

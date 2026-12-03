@@ -268,6 +268,20 @@ class MimicReward(TrajectoryBasedReward):
         # qacc_w * mean(((qvel_t - qvel_{t-1}) / dt / 100)^2). The legacy joint_acc_coeff is squared and sums over
         # every dof (incl. the light bar joints of the RR model), so it is ~0 or dominated by the bars.
         self._qacc_w = kwargs.get("qacc_w", 0.0)
+
+        # [SENECA LOCAL CHANGE 2026-11-22] actuator torque penalty: torque_w * mean((tau / torque_scale)^2) over the
+        # actuated joints (tau = qfrc_actuator at the dof of each actuator's joint, i.e. the motor torque of the RR
+        # cranks). Applied once (the legacy joint_torque_coeff is squared and summed over every dof: ~1e-5 * sum tau^2,
+        # a no-op). torque_w = 0 (default) leaves the reward unchanged.
+        self._torque_w = kwargs.get("torque_w", 0.0)
+        self._torque_scale = float(kwargs.get("torque_scale", 10.0))
+        self._torque_dof = np.array([model.jnt_dofadr[model.actuator_trnid[i, 0]] for i in range(model.nu)
+                                     if model.actuator_trntype[i] == mujoco.mjtTrn.mjTRN_JOINT], dtype=int)
+        # [SENECA LOCAL CHANGE 2026-11-23] actuator power penalty: power_w * mean((|tau * qvel| / power_scale)^2) over the
+        # same actuated dofs (mechanical power of each crank motor). Quadratic, so it charges the short torque / speed
+        # bursts much more than the steady gait. power_w = 0 (default) leaves the reward unchanged.
+        self._power_w = kwargs.get("power_w", 0.0)
+        self._power_scale = float(kwargs.get("power_scale", 50.0))
         self._qacc_dof = self._qvel_ind[~self._free_joint_qvel_mask[self._qvel_ind]]
 
         # [SENECA LOCAL CHANGE] soft joint-limit penalty on the mimicked limited hinges: for each joint closer than
@@ -502,6 +516,16 @@ class MimicReward(TrajectoryBasedReward):
         if self._qacc_w > 0.0:
             qacc = (data.qvel[self._qacc_dof] - reward_state.last_qvel[self._qacc_dof]) / env.dt
             total_reward = total_reward - self._qacc_w * backend.mean(backend.square(qacc / 100.0))
+
+        # [SENECA LOCAL CHANGE 2026-11-22] actuator torque penalty
+        if self._torque_w > 0.0:
+            tau = data.qfrc_actuator[self._torque_dof]
+            total_reward = total_reward - self._torque_w * backend.mean(backend.square(tau / self._torque_scale))
+
+        # [SENECA LOCAL CHANGE 2026-11-23] actuator power penalty
+        if self._power_w > 0.0:
+            power = data.qfrc_actuator[self._torque_dof] * data.qvel[self._torque_dof]
+            total_reward = total_reward - self._power_w * backend.mean(backend.square(power / self._power_scale))
 
         total_reward = total_reward + total_penalities
 

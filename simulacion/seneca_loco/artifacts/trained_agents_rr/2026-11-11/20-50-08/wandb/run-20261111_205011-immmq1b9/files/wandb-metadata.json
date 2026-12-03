@@ -1,0 +1,43 @@
+{
+  "os": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "python": "CPython 3.12.3",
+  "startedAt": "2026-11-12T01:50:11.810025Z",
+  "args": [
+    "--config-name",
+    "conf_rr_finetune_tf"
+  ],
+  "program": "/home/andre/Tesis-Senecabot/simulacion/seneca_loco/simulation/training/train.py",
+  "codePath": "simulacion/seneca_loco/simulation/training/train.py",
+  "codePathLocal": "simulation/training/train.py",
+  "git": {
+    "remote": "https://github.com/CarlitosssT/Tesis-Senecabot.git",
+    "commit": "bfcc36e5f21232bec8ffb85bf17546cef3c7307f"
+  },
+  "email": "ca.tovar2@uniandes.edu.co",
+  "root": "/home/andre/Tesis-Senecabot/simulacion/seneca_loco/artifacts/trained_agents_rr/2026-11-11/20-50-08",
+  "host": "LAPTOP-HCLBEAUL",
+  "executable": "/home/andre/Tesis-Senecabot/.venv/bin/python",
+  "cpu_count": 10,
+  "cpu_count_logical": 20,
+  "gpu": "NVIDIA GeForce RTX 4070 Laptop GPU",
+  "gpu_count": 1,
+  "disk": {
+    "/": {
+      "total": "1081101176832",
+      "used": "27162492928"
+    }
+  },
+  "memory": {
+    "total": "8133963776"
+  },
+  "gpu_nvidia": [
+    {
+      "name": "NVIDIA GeForce RTX 4070 Laptop GPU",
+      "memoryTotal": "8585740288",
+      "architecture": "Ada",
+      "uuid": "GPU-8f4e76fa-0c2b-5e16-cd1d-5e709d3e11c7"
+    }
+  ],
+  "cudaVersion": "13.4",
+  "writerId": "i011ycd0ntwhh3wcjjx3olbrudsx79fu"
+}

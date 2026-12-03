@@ -1,0 +1,44 @@
+# STAGE 4 (2026-11-20, the user agreed to change the reference "if it does not look unnatural"): half-speed A par +
+# G(s) agent on a half-speed reference with a LONGER STANCE.
+#
+#   python -m simulation.mocap.trajectory.trajectory_generation_rr --policy apar \
+#          --xml simulation/assets/xml/senecabot_loco_rr_apar.xml --root-speed keep --time-scale 2 --swing-scale 1.25 \
+#          --out data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz                # from seneca_loco/
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df
+#
+# Why: the x2 time-stretched reference keeps the duty factor of the sheep at 1.40 m/s (stance label 33-48 %); at
+# 0.70 m/s that leaves too few feet down and the agents add 1-2 support taps per cycle on FR / FL / BL (00-05-50).
+# trajectory_adapted_rr_apar_0p70_df.npz: same cycle (1.27 s), root (0.70 m/s) and joint paths, but each leg's swing
+# lasts 1.25x its 1.40 m/s swing (instead of 2x) and its stance the rest (_leg_time_warp): stance label 50-62 %.
+#
+# Start: stage 3b (2026-11-20/02-12-39, wide action range, 0 falls, 0.67 m/s, RMS 10.0 deg). Rewards as stage 3b.
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/02-12-39/PPOJax_final.pkl   # stage 3b (driven-dream-33)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz          # A par, half speed, longer stance
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config (wide action range inherited)
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

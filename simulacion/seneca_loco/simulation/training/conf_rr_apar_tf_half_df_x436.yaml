@@ -1,0 +1,52 @@
+# STAGE 5b (2026-11-20): the half-speed A par + G(s) agent on the selection's mass model (stage 5a,
+# conf_rr_apar_tf_half_df_masa.yaml, run 2026-11-20/08-08-25: 0 falls, 0.659 m/s, RMS 7.1 deg; it started from
+# 02-59-27) fine-tuned with the real limits of the motor the selection wants, 8 x X4-36-L
+# (analisis/mecanismos_rr/requerimientos_agente_apar.ipynb: with this agent's gait the RR 2 cranks reach 130-147 rpm
+# against the 111 rpm of the X4-36-L, so the selection grew to 12 kg).
+#
+#   python -m geometry_opt.make_rr_xml --policy apar --motor X4-36-L --pla-legs \
+#          --out seneca_loco/simulation/assets/xml/senecabot_loco_rr_apar_x436.xml          # from simulacion/
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436
+#
+# Model: same as senecabot_loco_rr_apar.xml but with the mass model of the motor selection (6.77 kg): tibia /
+# metatarsus / foot as the PLA tubes of geometry_opt (the XML capsules had MuJoCo's default density, 0.57-0.80 kg per
+# leg), the 8 X4-36-L (0.36 kg) on the torso at the crank axes, ctrlrange = their 30 N.m peak.
+# Controller: TFPDControl as before plus the motor limits (fork, 2026-11-20): commanded angle slew-limited to 600 dps
+# (the trajectory playback limit of hardware/myactuator_esp32) and the X4-36-L torque-speed envelope (peak 30 N.m,
+# 111 rpm at no load, -1.884 rpm/(N.m): analisis/energia_rr/motores.load_motor("X4-36-L")).
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/08-08-25/PPOJax_final.pkl   # stage 5a (feasible-elevator-35, masses only)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436.xml
+      control_params:
+        cmd_max_speed_dps: 600.0
+        motor_peak_torque: 30.0
+        motor_no_load_rpm: 111.0
+        motor_env_slope_rpm_per_Nm: -1.8841262364578426
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

@@ -71,6 +71,76 @@ def _cycle_period(x, lo=80, hi=200):
     return int(np.argmax(ac[lo:hi]) + lo)
 
 
+def _time_stretch(qpos, qvel, split_points, k):
+    """The same trajectory traversed k times slower: frame j of the output is time j / (k f) of the input (same
+    frequency f), so the cadence and the root speed drop by k and every path (joints, root, feet) is unchanged.
+    Positions and joint angles by cubic spline, root orientation by slerp, root velocity interpolated and / k;
+    the joint velocities are recomputed by the caller from the stretched angles."""
+    from scipy.interpolate import CubicSpline
+    from scipy.spatial.transform import Rotation, Slerp
+    n = qpos.shape[0]
+    t = np.arange(n, dtype=float)
+    t_new = np.arange(int(round((n - 1) * k)) + 1) / k
+    out = CubicSpline(t, qpos, axis=0)(t_new)
+    rot = Rotation.from_quat(qpos[:, [4, 5, 6, 3]])                      # MuJoCo wxyz -> scipy xyzw
+    out[:, 3:7] = Slerp(t, rot)(t_new).as_quat()[:, [3, 0, 1, 2]]
+    v = np.zeros((len(t_new), qvel.shape[1]))
+    v[:, :6] = CubicSpline(t, qvel[:, :6], axis=0)(t_new) / k
+    sp = np.minimum(np.round(np.asarray(split_points) * k).astype(int), len(t_new))
+    return out, v, sp
+
+
+def _leg_time_warp(mr, qpos_in, qpos_out, k, swing_scale, period, stance_frac=0.3, sigma=6.0):
+    """2026-11-20. Slower gait with a longer stance instead of a uniform stretch: in the k-times-slower output each
+    leg's swing lasts only ``swing_scale`` times its swing in the input (instead of k times) and its stance takes
+    the rest of the cycle, as walking animals do (swing time ~constant, stance grows as speed drops). Each leg keeps
+    exactly the input's joint path (all its joints: knee, ankle, cranks, elbows, so the loops stay closed); only its
+    timing within the cycle changes. The root keeps the uniform stretch (``qpos_out`` = _time_stretch output).
+
+    Stance = foot site in the lowest ``stance_frac`` of its height range (the contact label of MimicReward).
+    Per leg, on the clock phase phi (input frames, output frame j <-> t = j / k): the leg's own phase advances at rate
+    sw / Ls in a window of length Ls = swing_scale * sw / k centred on its mid-swing, and at st / (P - Ls) elsewhere
+    (Gaussian-smoothed, ``sigma`` input frames, renormalised to mean 1); anchored at mid-swing, so the footfall
+    sequence is kept. The input must be exactly periodic with ``period`` frames (checked)."""
+    from scipy.interpolate import CubicSpline
+    from scipy.ndimage import gaussian_filter1d
+    P = int(period)
+    d = mujoco.MjData(mr)
+    feet = [mujoco.mj_name2id(mr, mujoco.mjtObj.mjOBJ_SITE, l + "_foot_mimic") for l in LEGS]
+    z = np.zeros((P, 4))
+    for i in range(P):
+        d.qpos[:] = qpos_in[i]; mujoco.mj_kinematics(mr, d); z[i] = d.site_xpos[feet, 2]
+    out = qpos_out.copy()
+    n_out = out.shape[0]
+    t = np.arange(n_out) / k
+    grid = np.arange(0.0, P, 0.05)
+    info = {}
+    for li, l in enumerate(LEGS):
+        cols = np.array([mr.jnt_qposadr[j] for j in range(mr.njnt)
+                         if (mujoco.mj_id2name(mr, mujoco.mjtObj.mjOBJ_JOINT, j) or "").startswith(l + "_")])
+        y = qpos_in[:P + 1, cols]
+        assert np.abs(y[-1] - y[0]).max() < 1e-6, f"{l}: input not periodic with {P} frames"
+        spline = CubicSpline(np.arange(P + 1), y, axis=0, bc_type="periodic")
+        zl = z[:, li]
+        stance = zl <= zl.min() + stance_frac * (zl.max() - zl.min())
+        st = float(stance.sum()); sw = P - st
+        ang = 2 * np.pi * np.nonzero(~stance)[0] / P                       # circular mean of the swing frames
+        mid = (np.angle(np.mean(np.exp(1j * ang))) % (2 * np.pi)) * P / (2 * np.pi)
+        Ls = swing_scale * sw / k
+        assert Ls < P, f"{l}: swing_scale too large (swing {Ls:.1f} of {P} clock frames)"
+        dist = np.abs(((grid - mid + P / 2) % P) - P / 2)                    # circular distance to mid-swing
+        r = np.where(dist <= Ls / 2, sw / Ls, st / (P - Ls))
+        r = gaussian_filter1d(r, sigma / 0.05, mode="wrap")
+        r /= r.mean()
+        g = np.cumsum(r) * 0.05                                              # leg phase vs clock phase on grid
+        g = g - np.interp(mid, grid, g) + mid                                # g(mid) = mid
+        phi = t % P
+        tau = (t - phi) + np.interp(phi, grid, g, period=P)
+        out[:, cols] = spline(tau % P)
+        info[l] = dict(duty_in=st / P, duty_out=1 - Ls / P, rate_stance=float(r.min()), rate_swing=float(r.max()))
+    return out, info
+
+
 def flatten_double_dip(model, leg, knee, ankle, blend_frames=8):
     """Remove the re-rise of a foot's descent to stance (the hind feet of the reference come down to ~2.7 cm above
     their stance height, lift ~1.7 cm and only then land; the agents copied it as a double knee peak / micro-hop).
@@ -147,10 +217,17 @@ def flatten_double_dip(model, leg, knee, ankle, blend_frames=8):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--policy", default="v140", help="linkage design (geometry_opt/results/linkage_<policy>.csv)")
+    ap.add_argument("--policy", default="v140", help="linkage design (geometry_opt/results/linkage_<policy>.csv; v140 = A "
+                                                     "actual, apar = A par) or a .csv path")
+    ap.add_argument("--xml", default=str(paths.XML_PATH_RR), help="RR model built with that linkage")
     ap.add_argument("--stance-z", type=float, default=0.027,
                     help="height [m] of the foot site at the lowest stance point (foot sphere radius 0.025 = contact)")
     ap.add_argument("--root-speed", default="no_slip", help="no_slip | keep | <m/s>: forward speed of the reference")
+    ap.add_argument("--time-scale", type=float, default=1.0,
+                    help="k > 1: same paths k times slower (cadence and root speed / k); applied before --root-speed")
+    ap.add_argument("--swing-scale", type=float, default=None,
+                    help="with --time-scale k: each leg's swing lasts this many times its input swing (instead of k) "
+                         "and the stance takes the rest (longer duty factor, see _leg_time_warp)")
     ap.add_argument("--out", default=str(paths.TRAJ_ADAPTED_RR), help="output .npz")
     ap.add_argument("--keep-hind-double-dip", action="store_true",
                     help="keep the hind feet's double-dip descent of the reference (see flatten_double_dip)")
@@ -160,7 +237,7 @@ def main(argv=None):
     q_o, freq = ref["qpos"], float(ref["frequency"])
     n = q_o.shape[0]
     mo = mujoco.MjModel.from_xml_path(str(paths.XML_PATH)); do = mujoco.MjData(mo)
-    mr = mujoco.MjModel.from_xml_path(str(paths.XML_PATH_RR)); dr = mujoco.MjData(mr)
+    mr = mujoco.MjModel.from_xml_path(str(args.xml)); dr = mujoco.MjData(mr)
     bid = lambda m, nme: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, nme)
     jname = lambda i: mujoco.mj_id2name(mr, mujoco.mjtObj.mjOBJ_JOINT, i)
 
@@ -230,6 +307,23 @@ def main(argv=None):
     # --- velocities: root as in the reference, joints by differentiating the angles ---------------------------
     qvel = np.zeros((n, mr.nv))
     qvel[:, :6] = ref["qvel"][:, :6]
+    split_points = np.asarray(ref["split_points"])
+
+    # --- slower gait: same joint and root paths, k times longer in time (cadence and root speed / k) ------------
+    if args.time_scale != 1.0:
+        q_in = qpos
+        qpos, qvel, split_points = _time_stretch(qpos, qvel, split_points, args.time_scale)
+        print(f"time scale x{args.time_scale:g}: {n} -> {qpos.shape[0]} frames, "
+              f"root speed {qvel[:, 0].mean():.3f} m/s")
+        n = qpos.shape[0]
+        if args.swing_scale is not None:
+            P = _cycle_period(q_in[:, mr.jnt_qposadr[mujoco.mj_name2id(mr, mujoco.mjtObj.mjOBJ_JOINT, "fr_knee_joint")]])
+            qpos, winfo = _leg_time_warp(mr, q_in, qpos, args.time_scale, args.swing_scale, P)
+            for l, w in winfo.items():
+                print(f"{l}: swing x{args.swing_scale:g} -> duty {w['duty_in']:.2f} -> {w['duty_out']:.2f} "
+                      f"(leg-time rate stance {w['rate_stance']:.2f}, swing {w['rate_swing']:.2f} of the input)")
+    elif args.swing_scale is not None:
+        raise SystemExit("--swing-scale needs --time-scale > 1")
 
     # --- forward speed ------------------------------------------------------------------------------------------
     v_ref = float(qvel[:, 0].mean())
@@ -277,7 +371,7 @@ def main(argv=None):
     data = TrajectoryData(jnp.array(qpos), jnp.array(qvel), xpos=jnp.array(out["xpos"]), xquat=jnp.array(out["xquat"]),
                           cvel=jnp.array(out["cvel"]), subtree_com=jnp.array(out["subtree_com"]),
                           site_xpos=jnp.array(out["site_xpos"]), site_xmat=jnp.array(out["site_xmat"]),
-                          split_points=jnp.array(ref["split_points"]))
+                          split_points=jnp.array(split_points))
     out_path = Path(args.out)
     Trajectory(info, data).save(out_path.with_suffix(""))
     print(f"saved {out_path}")

@@ -46,8 +46,23 @@ Columnas añadidas el 2026-11-10:
 | `dimensions_source` | `ficha (Dimensions)` si la ficha trae la fila *Dimensions*; `plano` si se leyó de las cotas del plano de instalación. |
 | `characteristic_curve_file`, `characteristic_curve_source` | Archivo de la curva en `curvas/` y cómo se obtuvo (vacío si el catálogo no trae curva). |
 
+Columna añadida el 2026-11-12:
+
+| Columna | Significado |
+|---|---|
+| `discontinued` | `yes` si MyActuator ya no lo vende; `no` en el resto. `geometry_opt/catalog.load()` y `analisis/energia_rr/motores.motores_con_curva()` **los excluyen** (opciones `include_discontinued=True` / `incluir_descontinuados=True` para verlos). |
+
 Siete motores del CSV original no aparecen en las páginas de descarga X/L (X4-3, X8-20, X8-60 y la serie H):
 quedan con dimensiones `N/A`.
+
+## Cambios del 2026-11-12
+
+- **Descontinuados: X6-7, X6-40, X8-25 (serie V2) y X10-100** (`discontinued = yes`). Se conservan en el catálogo (y
+  sus curvas en `curvas/`) pero ya no se consideran en la selección de motores. Quedan 32 motores seleccionables, 11
+  de ellos con curva característica completa (L-7015, L-7025, L-9015, L-9025, X6-8, X10-40, X4-10-L, X4-36-L,
+  X6-50-L, X8-150, X10-200).
+- X4-10 y X4-36 (serie V4) siguen marcados como vigentes (`no`) aunque la web también los marcaba como
+  *Discontinued* (ver la nota de abajo).
 
 ## Cambios del 2026-11-10
 
@@ -65,7 +80,7 @@ quedan con dimensiones `N/A`.
 
 > La web de MyActuator marca como *Discontinued* los X4-10 y X4-36 de la serie V4, el X10-100 y los X6-7, X6-40
 > y X8-25 (serie V2). Las versiones -L (V4.1) son las vigentes. Conviene confirmarlo con el fabricante antes de
-> comprar.
+> comprar. Desde el 2026-11-12 los cuatro últimos tienen `discontinued = yes` y no se usan en la selección.
 
 ## Curvas características (`curvas/`)
 

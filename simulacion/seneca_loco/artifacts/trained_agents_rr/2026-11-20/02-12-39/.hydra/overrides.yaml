@@ -1,0 +1,2 @@
+- finetune.experiment.env_params.reward_params.action_rate_w=0.5
+- finetune.experiment.env_params.reward_params.action_jerk_w=0.5

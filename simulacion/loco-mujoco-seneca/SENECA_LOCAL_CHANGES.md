@@ -7,6 +7,81 @@ a `[SENECA LOCAL CHANGE]` comment. Newest first.
 
 ---
 
+## 2026-11-23 — `TFPDControl`: speed cap of the motor envelope (`motor_max_rpm`, `motor_max_rpm_band`)
+
+**Files:** `loco_mujoco/core/control_functions/tf_pd.py` (`TFPDControl.__init__`, `generate_action`).
+
+**What.** Optional `motor_max_rpm` (scalar or per actuator; needs the torque-speed envelope of 2026-11-20): the driving
+torque is also limited to `(max_rpm - |omega|) * peak / band` (full peak `band` rpm below the cap, default 3 rpm; 0 at
+the cap), so the motor cannot drive a joint faster than `max_rpm`; braking is still allowed up to the peak. `None`
+(default) leaves the controller unchanged.
+
+**Why.** The linear X4-36-L envelope (catalogue no-load 111 rpm, slope through the last measured point) lets the motor
+drive at 83-111 rpm with low torque, where the manufacturer's measured load curve only shows 83 rpm (up to ~17 N.m).
+Conservative check of the final half-speed A par agent (`seneca_loco`: `conf_rr_apar_tf_half_df_x436_83rpm.yaml`).
+Checked on a rollout (32 envs x 600 steps): crank speed max 83-90 rpm (was up to 101), p99 <= 88.
+
+---
+
+## 2026-11-23 — `MimicReward`: actuator power penalty (`power_w`, `power_scale`)
+
+**Files:** `loco_mujoco/core/reward/trajectory_based.py` (`MimicReward.__init__`, `__call__`).
+
+**What.** New term `power_w * mean((|tau * qvel| / power_scale)^2)` subtracted from the reward, over the same actuated
+dofs as `torque_w` (the mechanical power of each crank motor); `power_scale` defaults to 50 W. `power_w = 0` (default)
+leaves the reward unchanged.
+
+**Why.** Without the X4-36-L limits the torque term redistributed the crank torque without lowering it and left short
+torque / speed bursts (peaks 38-68 N.m, up to ~300 rpm); the quadratic power term charges those bursts
+(`seneca_loco`: `conf_rr_apar_tf_half_df_pmin.yaml`).
+
+---
+
+## 2026-11-22 — `MimicReward`: actuator torque penalty (`torque_w`, `torque_scale`)
+
+**Files:** `loco_mujoco/core/reward/trajectory_based.py` (`MimicReward.__init__`, `__call__`).
+
+**What.** New term `torque_w * mean((tau / torque_scale)^2)` subtracted from the reward, with `tau = qfrc_actuator` at
+the dof of each joint actuator (the motor torque of the RR cranks); `torque_scale` defaults to 10 N.m. `torque_w = 0`
+(default) leaves the reward unchanged.
+
+**Why.** Fine-tune the half-speed A par agent without the X4-36-L limits but minimising the motor torque
+(`seneca_loco`: `conf_rr_apar_tf_half_df_tmin.yaml`). The legacy `joint_torque_coeff` is applied squared and summed
+over every dof (~1e-5 * sum tau^2 with the default 0.0033), i.e. a no-op.
+
+---
+
+## 2026-11-20 — `TFPDControl`: motor limits (command slew rate, torque-speed envelope)
+
+**Files:** `loco_mujoco/core/control_functions/tf_pd.py` (`TFPDControl.__init__`, `generate_action`).
+
+**What.** Optional parameters, all off by default (configs without them behave as before):
+- `cmd_max_speed_dps`: the commanded angle moves at most this fast (slew-rate limit before G(s), per simulation step),
+  as the trajectory playback of the real motor (`hardware/myactuator_esp32`: 600 dps);
+- `motor_peak_torque`, `motor_no_load_rpm`, `motor_env_slope_rpm_per_Nm` (scalar or per actuator): torque-speed
+  envelope of the motor (the linear envelope of `analisis/energia_rr/motores.Motor`). With torque and speed of the
+  same sign the PD torque is limited to `min(peak, (no_load - |omega|) / -slope)`; braking up to the peak. Applied
+  before the ctrlrange clip.
+
+**Why.** With the gait of the half-speed A par agent the motor selection no longer fits 8 x X4-36-L (cranks at
+130-147 rpm, `analisis/mecanismos_rr/requerimientos_agente_apar.ipynb`); the user chose hard limits that model the
+motor over a reward penalty (`seneca_loco`: `conf_rr_apar_tf_half_df_x436.yaml`). Checked on a rollout: |torque| <=
+30 N.m, crank speed <= 87 rpm, command <= 600 dps.
+
+---
+
+## 2026-11-19 — `SenecaBotRR(xml_file=...)`: other RR models
+
+**Files:** `loco_mujoco/environments/quadrupeds/senecabot_rr.py` (`SenecaBotRR.__init__`).
+
+**What.** Optional `xml_file` (a file name in `seneca_loco/simulation/assets/xml/`): the env loads that model and
+`init_qpos` / `init_qvel` read it (instance `XML_PATH`). `None` (default) = `senecabot_loco_rr.xml`, unchanged.
+
+**Why.** RR model with another linkage ("A par", `senecabot_loco_rr_apar.xml`, `conf_rr_apar_tf.yaml` in
+`seneca_loco`) without a new env class; saved agents keep `xml_file` in their `env_params`.
+
+---
+
 ## 2026-11-11 — `TFPDControl`: position control through the identified MyActuator transfer function
 
 **Files:** `loco_mujoco/core/control_functions/tf_pd.py` (new), `loco_mujoco/core/control_functions/__init__.py`

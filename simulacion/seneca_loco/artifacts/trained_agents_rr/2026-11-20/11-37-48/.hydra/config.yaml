@@ -1,0 +1,41 @@
+wandb:
+  project: deepmimic_senecabot_rr
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/09-30-53/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+  remap_action_range: true
+  experiment:
+    total_timesteps: 60000000.0
+    lr: 0.0001
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_rr1lim.xml
+      control_params:
+        action_center_deg:
+        - 55.9854
+        - -120.3
+        - 55.9854
+        - -120.3
+        - -2.92695
+        - -49.78
+        - -2.92695
+        - -49.78
+        action_half_range_deg:
+        - 25.3992
+        - 72.92
+        - 25.3992
+        - 72.92
+        - 29.20945
+        - 43.04
+        - 29.20945
+        - 43.04
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

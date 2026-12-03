@@ -2,7 +2,7 @@
 
 Contexto para Claude Code (y para personas) que trabajan en la parte de simulación de `Tesis-Senecabot`. Resume el
 trabajo hecho desde sep. 2026. El detalle de cada cambio vive en los dos change logs que se citan abajo; este archivo
-es el mapa. Última actualización: 2026-11-10.
+es el mapa. Última actualización: 2026-11-21.
 
 > Desde el 2026-11-10 esta carpeta es `simulacion/` dentro del repo unificado `Tesis-Senecabot` (la otra mitad es
 > `../hardware/`). Todas las rutas de este archivo son relativas a `simulacion/`. Las rutas antiguas de los change
@@ -39,6 +39,10 @@ El usuario escribe en español; los commits y la documentación del usuario est�
 | `loco-mujoco-seneca/` | Fork de LocoMuJoCo con los entornos `SenecaBot` y `SenecaBotRR`. Todo cambio local va marcado `[SENECA LOCAL CHANGE]` en el código y registrado en `SENECA_LOCAL_CHANGES.md` (más nuevo arriba). Tiene su propio `CLAUDE.md` (genérico de LocoMuJoCo). |
 | `geometry_opt/` | Pipeline de motores + estructura + mecanismo RR (`linkage.py`) + generador del XML RR (`make_rr_xml.py`). Ver `geometry_opt/README.md`, `results_summary.md`. |
 | `analisis/pata_rr/` | Análisis de los agentes RR: `patas_rr.ipynb` (gráficas, GIFs, figura de geometría 2D), rollouts `.npz`, copia del XML de la geometría anterior (`senecabot_loco_rr_10-10-34.xml`). |
+| `analisis/energia_rr/` | Par y energía del agente RR con G(s) usando las curvas MyActuator: 8× X4-36-L y motores elegidos por `geometry_opt` en lazo cerrado (`energia_rr.ipynb`, `preparar_datos.py`, `motores.py`, `rollout.py`, `seleccion.py`). Resumen de hallazgos (marcha hacia atrás, rango de manivelas, amortiguamiento, catálogo) con evidencia: `hallazgos.ipynb` (`diag_pies.py` + `build_hallazgos.py`). |
+| `analisis/dimensionamiento_rr/` | Dimensionamiento de motores RR al estilo RRR (`dimensionar_rr.py`): dinámica inversa con lazos cerrados sobre la marcha grabada (cinemática fija) + lazo masa↔selección con piernas de tubo PLA; variantes "simulada" (manivelas como en la marcha) y "diseño" (rodilla/tobillo llevados por el Jacobiano del mecanismo `linkage_v140`). Resultados en `results/resumen.md`. Rediseño del mecanismo con prioridad al par (`redisenar_mecanismo.py`, barrido del peso `torque` de `linkage.cost` con los pares de la marcha RR): `results/mecanismo/` (mejor: delantero w=5 + trasero w=10, `linkage_combo_5_10.csv`). |
+| `analisis/mecanismos_rr/` | Comparación sin política de arquitecturas de transmisión de la pata RR (A: 2 RR secundarios, actual y rediseñado para par; B: rodilla directa + 1 RR al metatarso con base ≠ O; C: solo el RR principal con motores en rodilla y tobillo): misma marcha grabada, dinámica inversa, lazo masa↔selección con los 11 motores vigentes con curva (sin descontinuados), selección del motor más liviano que cumple y energía con sus curvas. `mecanismos.py` (incluye `medidas_normalizadas`: longitudes, nodos y cinemática adimensionales para escalar), `comparar.py` (CPU), `build_notebook.py` → `comparacion_mecanismos.ipynb`. `agente_apar.py`: misma selección con la marcha de un agente entrenado en A par (XML `senecabot_loco_rr_apar.xml`), variantes "diseno" y "simulada" (`datos/resultados_A_par_agente_*.json`); `margen_punto_muerto.py`: margen de los RR a sus configuraciones singulares y cambio de rama en una marcha; `build_requerimientos_agente.py --execute` → `requerimientos_agente_apar.ipynb` compara esa estimación con la inicial (sin agente). |
+| `analisis/referencia_media_velocidad/` | Referencia A par a 0.70 m/s: estirada ×2 vs. apoyo largo (`--swing-scale`), figuras de pies/rodilla/tobillo y pisadas (`comparar_referencias.py`). |
 | `analisis/microsaltos/` | Diagnóstico antes/después de los microsaltos de los agentes RRR (alturas de patas, deslizamiento). |
 | `analisis/microsaltos_traseros/` | `hop_diagnosis.py`: microsaltos traseros de v140 (vienen de la referencia, ver §6). |
 | `analisis/pendientes/` | Pruebas en pendientes (`slope_test.py`, `gait_by_slope.py`, `render_slopes.py`, `visualize_slopes.ipynb`, JSON de resultados, videos). |
@@ -114,6 +118,10 @@ Detalle completo en `seneca_loco/CLAUDE.md` (Change Log) y `SENECA_LOCAL_CHANGES
 | v140 | RRR | `trained_agents/2026-09-27/18-22-14/PPOJax_saved.pkl` | `trajectory_adapted.preRootSpeed.bak.npz` | 1.39 m/s; base de geometry_opt y pendientes |
 | pendiente (tarea) | RRR | `trained_agents/2026-09-29/18-49-47/PPOJax_final.pkl` | v140 | ±30° sin caídas |
 | **RR elegido** | RR | `trained_agents_rr/2026-11-04/17-37-28/PPOJax_final.pkl` | `trajectory_adapted_rr_1p40.npz` | 1.156 m/s (82 %), 0 caídas, RMS rodilla/tobillo 9.6° |
+| **RR con G(s)** | RR, posición | `trained_agents_rr/2026-11-11/20-50-08/PPOJax_final.pkl` | `trajectory_adapted_rr_1p40.npz` | 1.125 m/s (80 %), 0 caídas, RMS 8.3°; control por posición con la G(s) del MyActuator |
+| **A par + G(s), 0.70 m/s** | RR A par, posición | `trained_agents_rr/2026-11-20/02-59-27/PPOJax_final.pkl` | `trajectory_adapted_rr_apar_0p70_df.npz` | 0.654 m/s (93 %), 0 caídas, RMS 7.0°, 0.6 % saturado; modelo `senecabot_loco_rr_apar.xml`, referencia lenta con apoyo largo (ver `seneca_loco/CLAUDE.md` 2026-11-19) |
+| **A par, 0.70 m/s, límites X4-36-L** | RR A par, posición + envolvente | `trained_agents_rr/2026-11-20/09-30-53/PPOJax_final.pkl` | `trajectory_adapted_rr_apar_0p70_df.npz` | 0.506 m/s (72 %), 0 caídas, RMS 9.8°, un toque por ciclo; modelo `senecabot_loco_rr_apar_x436.xml` (6.77 kg); RR 1 fuera de la rama de diseño, par RMS > nominal del X4-36-L |
+| **A par, 0.70 m/s, X4-36-L, final** | RR A par, posición + envolvente conservadora (≤ 83 rpm), lazos rígidos | `trained_agents_rr/2026-11-23/15-53-56/PPOJax_final.pkl` (antes `2026-11-21/01-28-15`, sin tope de 83 rpm) | `trajectory_adapted_rr_apar_0p70_df.npz` | 0.659 m/s (94 %), 0 caídas, RMS 7.25°; modelo `senecabot_loco_rr_apar_x436_nd_rigid.xml`, paso 0.5 ms; motores a 3–6 N·m RMS (X4-36-L alcanza en simulación) |
 
 Referencias en `seneca_loco/data/processed_data/`; los `*.bak.npz` son versiones anteriores conservadas a propósito
 (no borrar: agentes viejos se comparan contra ellas). `trajectory_adapted_rr*.v2_geometry_10-10-34.bak.npz` =
@@ -190,6 +198,21 @@ de contacto de 37 mm); el tronco va 3.5 cm bajo la referencia. Probado sin éxit
 - Las políticas RRR no se transfieren al modelo RR (otro espacio de acción). Cada cambio de geometría en
   `make_rr_xml.py` invalida los agentes RR anteriores y obliga a regenerar las referencias RR.
 - Notebooks abiertos en Jupyter sobrescriben ediciones hechas en disco: cerrarlos/recargarlos antes.
+- **Lazos del mecanismo RR blandos** (2026-11-20): con el `solref` por defecto de MuJoCo (0.02) las igualdades `connect` se
+  estiran hasta ~2 cm bajo carga y manivela y tibia quedan acopladas elásticamente: los ángulos y pares de manivela
+  simulados no son confiables. Generar el XML con `--loop-solref "0.004 1" --loop-solimp "0.95 0.99 0.001"` (< 1 mm).
+- **PD de `TFPDControl` inestable** (2026-11-20): el término D es explícito; con kd 25, armature 0.01 y paso 1 ms
+  (kd·dt/I = 2.5 > 2) el PD hace vibrar el rotor de la manivela y el par del motor sale inflado ~4×. Usar paso 0.5 ms
+  (`timestep 0.0005`, `n_substeps 20`). Bajar kd lo arregla pero deja las patas poco amortiguadas.
+- **Pulir un agente ya bueno**: lr 3e-5 y `ent_coef 2e-3`; con lr 1e-4 / `ent_coef 0.01` el fine-tune lo empeoró tres veces.
+- **Copiar bien los ángulos no garantiza avanzar** (2026-11-11, fine-tune con G(s)): dos agentes con la capa de salida
+  en cero aprendieron rodilla/tobillo con RMS 5.4° y caminaron hacia atrás (−0.34 m/s), con el lazo del pie aplastado
+  y el pie apoyado moviéndose hacia adelante. La referencia de 1.40 m/s no tiene apoyo real (el pie toca en un punto
+  del lazo), así que no fija el sentido. Medir el sentido del pie apoyado (x del pie − x del tronco) antes de culpar
+  a los pesos.
+- **Las manivelas RR 1 de 17-37-28 recorren 60–120°** (la referencia, 14–16°) y la izquierda y la derecha usan ramas
+  distintas (medianas +1° y −38°), con la rodilla aún en la referencia. Cualquier control por posición de las
+  manivelas debe tener un rango que cubra eso; centro ± 1.5× el semirrango de la referencia no basta.
 
 ---
 
@@ -200,11 +223,27 @@ de contacto de 37 mm); el tronco va 3.5 cm bajo la referencia. Probado sin éxit
   de las barras; los torques usan la marcha RRR (`LINKAGE_XML = XML_PATH`). Ya existe un agente RR, así que se podría
   grabar su marcha y pasar `LINKAGE_XML` a `XML_RR_PATH`.
 - FL/BL se copian de FR/BR (espejo), no se dimensionan.
-- **2026-11-11: fine-tune RR con la G(s) del MyActuator** (`seneca_loco/simulation/training/conf_rr_finetune_tf.yaml`,
-  `TFPDControl` en el fork): control por posición, la red comanda ángulos de manivela → G(s) (modo 0x400) → PD
-  kp 3200 / kd 25 saturado al par del motor. Arranca de 17-37-28 con la capa de salida del actor en cero
-  (`finetune.reset_actor_head`), así que es casi un entrenamiento desde cero (100M pasos). Pendiente: correrlo en la
-  GPU del usuario y evaluarlo con `eval_rr.py`.
+- **2026-11-11: fine-tune RR con la G(s) del MyActuator — hecho.** `seneca_loco/simulation/training/conf_rr_finetune_tf.yaml`,
+  `TFPDControl` en el fork: la red comanda ángulos de manivela → G(s) (modo 0x400) → PD kp 3200 / kd 25 saturado al
+  par del motor. Agente **`trained_agents_rr/2026-11-11/20-50-08/PPOJax_final.pkl`**: 1.125 m/s, 0 caídas, RMS 8.3°.
+  Necesitó la capa de salida ajustada a la marcha de 17-37-28 (`finetune.actor_head_from_init`) y un rango de
+  acción amplio; con la capa en cero caminaba hacia atrás (ver §8). Análisis de par/energía: `analisis/energia_rr/`.
+- **2026-11-23: envolvente conservadora del X4-36-L — hecho.** La recta de la simulación (vacío 111 rpm de catálogo)
+  dejaba girar las manivelas a 83–101 rpm, donde la curva medida del fabricante solo llega a 83 rpm. Fine-tune de 01-28-15
+  con tope de 83 rpm (`TFPDControl` `motor_max_rpm`, `conf_rr_apar_tf_half_df_x436_83rpm.yaml`) →
+  **`trained_agents_rr/2026-11-23/15-53-56`**: 0 caídas, 0.659 m/s, RMS 7.25°, par RMS 4.6 N·m, ≤ 89 rpm, fuera de la
+  envolvente conservadora 0.95 % del tiempo. La conclusión ya no depende del tramo no medido de la curva.
+- **2026-11-21: agente A par a media velocidad con el X4-36-L — hecho.** `trained_agents_rr/2026-11-21/01-28-15` (cadena de
+  fine-tunes del 11-20: masas de la selección, límites del motor, topes y amortiguamiento de manivelas probados, lazos
+  rígidos, PD estable, pulido; ver `seneca_loco/CLAUDE.md`). En simulación los 8 X4-36-L sostienen la marcha (par RMS 3–6
+  N·m, ≤ 100 rpm), justos en pico en la RR 1 trasera. Pendiente: FL/BR levantan el pie una vez de más por ciclo; validar
+  el armature (inercia del rotor reflejada, 0.01 kg·m² supuesto) y el modelo en hardware.
+- **2026-11-20: agente A par + G(s) a media velocidad — hecho.** `trained_agents_rr/2026-11-20/02-59-27` (cadena de fine-tunes desde 20-50-08: `conf_rr_apar_tf_1p40` → `conf_rr_apar_tf_half` → `conf_rr_apar_tf_half_range` (rango de acción ancho, `finetune.remap_action_range`) → `conf_rr_apar_tf_half_df`). Referencias nuevas: `--time-scale` y `--swing-scale` de `trajectory_generation_rr` (`analisis/referencia_media_velocidad/`). Pendiente: joroba del apoyo trasero en la referencia (BL levanta el pie dos veces por ciclo) y par/energía con este agente. **Motores con su marcha** (`analisis/mecanismos_rr/agente_apar.py`): ya no alcanza 8 × X4-36-L (estimación de la comparación, marcha de 20-50-08 con velocidades × 0.5): con 6.8 kg las RR 2 giran a 130–147 rpm (X4-36-L: 111) y el lazo de masas converge a 12.3 kg (X6-50-L / X8-150) por la rama de diseño; con las manivelas como las mueve la política (fuera de la rama de diseño, hasta 400 rpm y 120 N·m en RR 1 delantera) ningún motor sirve. El agente de la referencia estirada (02-12-39) pide aún más (RR 2 hasta 188 rpm, 11.2 kg).
+- **Par/energía del agente con G(s)** (`analisis/energia_rr/energia_rr.ipynb`): 8 × X4-36 no alcanza; con
+  `geometry_opt` no hay motor para las RR 1 (200–316 rpm con 65–78 N·m); motores 7.9 kg y el agente se cae con esa
+  masa. Pendiente: penalizar velocidad/potencia de manivelas, revisar el amortiguamiento de manivelas del XML (1.5
+  N·m·s/rad + 0.2 N·m de fricción heredados, 61 % de la potencia; con G(s) es fricción interna del motor) y
+  reentrenar con la masa de los motores. Los datos se regeneran con `preparar_datos.py` (GPU, ~5 min).
 - **2026-11-10: el catálogo MyActuator ganó 6 motores (X4-10-L, X4-36-L, X6-50-L, X8-150, X10-200, X15-450) y
   `X8-102` pasó a `X8-120`.** Con él, `run_pipeline` elige X6-50-L y X4-10-L en algunas articulaciones (8.73 / 9.68 kg
   en vez de 8.77 / 9.72 kg, PLA). `geometry_opt/results_summary.md` sigue con el catálogo anterior hasta que se regenere.

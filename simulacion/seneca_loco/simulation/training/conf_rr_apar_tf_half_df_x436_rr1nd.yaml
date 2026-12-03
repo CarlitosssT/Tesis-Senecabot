@@ -1,0 +1,48 @@
+# STAGE 7 (2026-11-20): stage 6 (conf_rr_apar_tf_half_df_x436_rr1.yaml, run 2026-11-20/11-37-48: 0 falls,
+# 0.547 m/s, RMS 10.5 deg, RR 1 cranks on the design branch) pushed the RR 1 cranks against their stops (21-32 % of the
+# time, torque saturated at 30 N.m there): its action range equalled the joint range. Two changes (user, 2026-11-20):
+#   1. RR 1 action range = the design-branch interval WITHOUT the 5 deg margin, i.e. 5 deg inside the stops, so the
+#      commanded angle never reaches them;
+#   2. no crank damping: the crank joints inherited 1.5 N.m.s/rad + 0.2 N.m of dry friction from the thesis model's
+#      joint default (6-7 N.m RMS of the RR 1 motor torque); the motor's own friction is in its curve.
+#
+#   python -m geometry_opt.make_rr_xml --policy apar --motor X4-36-L --pla-legs --crank-limits rr1 --no-crank-damping \
+#          --out seneca_loco/simulation/assets/xml/senecabot_loco_rr_apar_x436_rr1lim_nd.xml  # from simulacion/
+#   python simulation/training/train.py --config-name conf_rr_apar_tf_half_df_x436_rr1nd
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-20/11-37-48/PPOJax_final.pkl   # stage 6 (vague-brook-37)
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+  remap_action_range: true
+
+  experiment:               # merged over the init agent's saved experiment config (motor limits inherited)
+    total_timesteps: 60e6
+    lr: 1e-4
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_rr1lim_nd.xml
+      control_params:
+        # Order: fr_rr1, fr_rr2, fl_rr1, fl_rr2, br_rr1, br_rr2, bl_rr1, bl_rr2. RR 1: design interval (front
+        # 35.59-76.38 deg, hind -27.14-21.28 deg; joint stops 5 deg outside). RR 2 as in stages 3-6.
+        action_center_deg: [55.9854, -120.30, 55.9854, -120.30, -2.92695, -49.78, -2.92695, -49.78]
+        action_half_range_deg: [20.3992, 72.92, 20.3992, 72.92, 24.20945, 43.04, 24.20945, 43.04]
+      reward_params:
+        rootvel_w_sum: 2.0
+        rootvel_w_exp: 8.0
+        action_rate_w: 0.5
+        action_jerk_w: 0.5

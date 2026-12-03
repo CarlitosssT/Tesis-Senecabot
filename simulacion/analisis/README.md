@@ -9,6 +9,11 @@ sus scripts junto con los resultados (figuras, JSON, videos) que produjeron.
 | [`microsaltos_traseros/`](microsaltos_traseros/) | ¿De dónde salen los microsaltos que quedan en las patas traseras de v140? | `hop_diagnosis_v140.json`: vienen de la referencia (apoyo trasero con doble bajada), no del agente. |
 | [`pendientes/`](pendientes/) | ¿Hasta qué pendiente sube y baja el robot sin caerse? ¿Por qué se cae? | v140 cae desde +25° y en −35°; con ajuste fino, sin caídas de −35° a +30°. JSON de resultados y videos en `videos/`. |
 | [`pata_rr/`](pata_rr/) | ¿Cómo camina el agente con la pata RR? | `patas_rr.ipynb`: gráficas, GIF de las patas, figura de la geometría 2D; rollouts `.npz` de varios agentes RR. |
+| [`referencia_media_velocidad/`](referencia_media_velocidad/) | ¿Por qué los agentes a 0.70 m/s meten pasitos extra? ¿Cómo se ve una referencia lenta con más apoyo? | La estirada ×2 tiene una sola pata apoyada el 41 % del ciclo; la de apoyo largo (`--swing-scale 1.25`), el 1 %. Figuras de altura de pies, rodilla, tobillo y pisadas. |
+| [`energia_rr/`](energia_rr/) | ¿Qué par, velocidad y energía piden los agentes RR a las manivelas? ¿Alcanzan los motores MyActuator? | `energia_rr.ipynb`: con 20-50-08 las RR 1 piden 200–316 rpm; ningún motor del catálogo con par suficiente las da. |
+| [`dimensionamiento_rr/`](dimensionamiento_rr/) | ¿Cómo queda la selección de motores de la pata RR si se cierra el lazo de masas con la marcha real del agente? | Rama de codo, lazo de masas y `redisenar_mecanismo.py` (mecanismo "A par"); marchas `gait_*.npz` y selecciones en `results/`. |
+| [`mecanismos_rr/`](mecanismos_rr/) | ¿Qué arquitectura de transmisión de la pata pesa y consume menos? | `comparacion_mecanismos.ipynb`: A par gana; `agente_apar.py` repite la selección con la marcha del agente A par. |
+| [`poster/`](poster/) | Figuras, frames y video del agente final (`2026-11-23/15-53-56`) para el póster | `poster_senecabot.pptx`, `figuras.py`, `render_final.py`, `recording_final.mp4`. |
 
 ## Cómo se ejecutan
 
