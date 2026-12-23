@@ -55,6 +55,7 @@ de comandos y un filtro de estado, que el robot debe tener. Caídas de 64:
 | Fricción 0.3 / 0.4 | 38 / 0 | **1** / 0 |
 | Centro de masa −3 / +3 cm | 11 / 0 | **0** / 0 |
 | Empujón 0.3 m/s + retardo 10 ms + ruido bajo | – | 5 |
+| Inercia 0.02–0.07 / 0.106 kg·m² | 0 / 27 | 0 / 22 |
 
 Con el centro de masa 3 cm atrás no se cae, pero baja a 0.54 m/s. Las perturbaciones se probaron dentro del rango entrenado, salvo ruido
 alto y 20 ms, con una sola semilla de entrenamiento.
