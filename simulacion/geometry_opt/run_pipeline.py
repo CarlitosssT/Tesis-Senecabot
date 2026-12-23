@@ -72,7 +72,7 @@ def main(argv=None):
     print(f"== Actuator catalog: {len(catalog)} motors")
     lengths = segment_lengths()
 
-    md = [R.header(thesis, check)]
+    md = [R.header(thesis, check, len(catalog))]
     all_results = {}
     for key in args.models:
         print(f"\n== {C.MODELS[key]['label']}")

@@ -1,0 +1,47 @@
+# ROBUSTNESS STAGE 2 (2026-12-22): stage 1 (real 0x400 loop + 14.6 ms command prefilter, conf_rr_apar_lazo0x400.yaml)
+# fine-tuned with a random actuation delay and noisy measurements, both resampled every episode.
+#   delay: uniform in [3, 16] ms (stage 1 trained with a fixed 5.34 ms: 0/64 falls at 10 ms, 42/64 at 20 ms);
+#   noise: white, every 10 ms, scale uniform in [0, 0.6] x the "alto" level of analisis/robustez/robustez.py
+#     (2 cm, 2 deg, 1 deg in the joints, 0.2 m/s, 0.2 rad/s, 0.5 rad/s in the joints).
+#     ("bajo" is ~0.5 x "alto");
+#   state filter on the robot (filter_gain): complementary filter of height and orientation + low-pass of the trunk
+#     velocity. A firmware requirement, like the command prefilter. The policy sees one instant, it cannot average the
+#     noise itself. Without retraining it takes the stage 1 agent from 49/64 to 16/64 falls with "bajo" noise.
+# Tried before without the filter: t02 (level [0, 1], delay [3, 20] ms, lr 3e-5) stuck at ~450-step episodes at 28M;
+# t03 (level [0, 0.5], delay [3, 15] ms, lr 1e-4) forgot how to walk within 1M steps: keep lr 3e-5.
+# The reward does not change. Training returns / lengths are measured with noise and delay; eval_rr.py is nominal.
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_lazo0x400_ruido finetune.init_agent=<stage 1 pkl>
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/colab/lazo0x400_pre_t01/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config (motor loop, envelope, rewards...)
+    total_timesteps: 60e6
+    lr: 3e-5
+    ent_coef: 2e-3
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      domain_randomization_type: SensorNoiseRandomizer
+      domain_randomization_params:
+        level_range: [0.0, 0.6]
+        filter_gain: {z: 0.1, quat: 0.1, v: 0.4, w: 1.0}
+        std: {z: 0.02, quat: 0.017453292519943295, q: 0.017453292519943295, v: 0.2, w: 0.2, dq: 0.5}
+      control_params:
+        tf_delay_range: [0.003, 0.016]

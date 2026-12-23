@@ -74,9 +74,8 @@ quedan con dimensiones `N/A`.
 
 > ⚠️ **Esto cambia los resultados de `geometry_opt`.** Con los motores nuevos el pipeline elige X6-50-L en vez de
 > X6-60 en la rodilla delantera derecha y X4-10-L en vez de X4-10, y la masa final baja de 8.77 a 8.73 kg (v0218,
-> PLA) y de 9.72 a 9.68 kg (v140, PLA). `geometry_opt/results_summary.md` **todavía tiene los resultados con el
-> catálogo anterior**; regenéralo con `python -m geometry_opt.run_pipeline` (desde `simulacion/`) si quieres usar
-> el catálogo nuevo.
+> PLA) y de 9.72 a 9.68 kg (v140, PLA). `geometry_opt/results_summary.md` se regeneró con este catálogo el
+> 2026-12-21; `results_summary_symmetric.md` todavía tiene los resultados con el catálogo anterior.
 
 > La web de MyActuator marca como *Discontinued* los X4-10 y X4-36 de la serie V4, el X10-100 y los X6-7, X6-40
 > y X8-25 (serie V2). Las versiones -L (V4.1) son las vigentes. Conviene confirmarlo con el fabricante antes de

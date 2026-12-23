@@ -2,7 +2,7 @@
 
 Contexto para Claude Code (y para personas) que trabajan en la parte de simulación de `Tesis-Senecabot`. Resume el
 trabajo hecho desde sep. 2026. El detalle de cada cambio vive en los dos change logs que se citan abajo; este archivo
-es el mapa. Última actualización: 2026-11-21.
+es el mapa. Última actualización: 2026-12-21.
 
 > Desde el 2026-11-10 esta carpeta es `simulacion/` dentro del repo unificado `Tesis-Senecabot` (la otra mitad es
 > `../hardware/`). Todas las rutas de este archivo son relativas a `simulacion/`. Las rutas antiguas de los change
@@ -46,6 +46,8 @@ El usuario escribe en español; los commits y la documentación del usuario est�
 | `analisis/microsaltos/` | Diagnóstico antes/después de los microsaltos de los agentes RRR (alturas de patas, deslizamiento). |
 | `analisis/microsaltos_traseros/` | `hop_diagnosis.py`: microsaltos traseros de v140 (vienen de la referencia, ver §6). |
 | `analisis/pendientes/` | Pruebas en pendientes (`slope_test.py`, `gait_by_slope.py`, `render_slopes.py`, `visualize_slopes.ipynb`, JSON de resultados, videos). |
+| `analisis/robustez/` | Robustez del agente final (`robustez.py`, una condición por proceso en GPU; `contactos.py`, qué pieza carga el peso y cuánto desliza). Conclusiones en su `README.md`. |
+| `colab/` | Entrenar en Google Colab. `trabajador.ipynb` corre en Colab los trabajos que `cola.py` deja en Drive (`G:\My Drive\senecabot`, vía `powershell.exe`): así se lanzan, vigilan y relanzan desde aquí. Ver su `README.md`; ahí está también por qué no sirve el cluster Hypatia. |
 | `catalogo_myactuator/` | Catálogo MyActuator series L/H/X (CSV + xlsx) para la selección de motores, con dimensiones (Ø, largo, radio + 5 mm), curvas características (`curvas/`) y fichas PDF originales (`fichas/`). Ver su `README.md`. |
 | `requirements.txt` | Versiones exactas del entorno (Python 3.12, CUDA 12, mujoco 3.8.0). |
 
@@ -214,10 +216,24 @@ de contacto de 37 mm); el tronco va 3.5 cm bajo la referencia. Probado sin éxit
   distintas (medianas +1° y −38°), con la rodilla aún en la referencia. Cualquier control por posición de las
   manivelas debe tener un rango que cubra eso; centro ± 1.5× el semirrango de la referencia no basta.
 
+- **El peso lo carga la punta de la cápsula del metatarso, no la esfera del pie** (2026-12-21): 93 % de la normal, con la
+  fricción del suelo (1.0). Cambiar `friction` o `solimp` de `*_foot` casi no tiene efecto en el modelo A par rígido.
+- **G(s) no dice nada del par ni de la rigidez con carga** (2026-12-21): se identificó sin carga. El PD kp 3200 que la sigue en la
+  simulación no es el del motor (0x400: kp ≤ 500, kd ≤ 5); con el lazo real el agente final se cae.
+- **MJWarp no libera la GPU entre entornos del mismo proceso**: para barridos, un proceso por condición.
+
 ---
 
 ## 9. Pendientes conocidos / próximos pasos posibles
 
+- **2026-12-21: robustez del agente final — hecho** (`analisis/robustez/README.md`). Con la inercia identificada en el X4-36-L físico
+  (0.026 kg·m²) el motor alcanza. **La tesis llega hasta simulación**; **en curso:** reentrenar por etapas con lazo 0x400 real
+  (`conf_rr_apar_lazo0x400.yaml`; sin prefiltro falló, `colab/lazo0x400_t01`; **etapa 1 hecha** el 2026-12-22 con el prefiltro
+  de 14.6 ms en el ESP32: `trained_agents_rr/colab/lazo0x400_pre_t01`, 0 caídas, 0.661 m/s, RMS 7.33°, par RMS máx 7.9 N·m).
+  **Etapa 2 hecha** (`colab/lazo0x400_ruido_t04`, retardo 3–16 ms y ruido; exige un filtro de estado en el robot): 0.711 m/s, 1/64 caídas con
+  ruido bajo. **Etapa 3 hecha** (`conf_rr_apar_lazo0x400_empujones.yaml`: empujones, fricción, centro de masa): agente
+  **`trained_agents_rr/colab/lazo0x400_empujones_t01`**, 0 caídas, 0.687 m/s, RMS 7.86°; ≤ 1/64 caídas con empujones de 0.3 m/s, fricción 0.3,
+  ruido bajo, retardo 15 ms y centro de masa ±3 cm. En Colab (`colab/`). Usar lr 3e-5: 1e-4 borra la marcha.
 - Rebote trasero de ~2 cm en el agente RR (ver §7); velocidad al 82 % de la referencia; tobillos delanteros con RMS alto.
 - `geometry_opt` con el mecanismo **no cierra el lazo dinámico**: los motores no se mueven al torso ni se suma la masa
   de las barras; los torques usan la marcha RRR (`LINKAGE_XML = XML_PATH`). Ya existe un agente RR, así que se podría
@@ -246,7 +262,9 @@ de contacto de 37 mm); el tronco va 3.5 cm bajo la referencia. Probado sin éxit
   reentrenar con la masa de los motores. Los datos se regeneran con `preparar_datos.py` (GPU, ~5 min).
 - **2026-11-10: el catálogo MyActuator ganó 6 motores (X4-10-L, X4-36-L, X6-50-L, X8-150, X10-200, X15-450) y
   `X8-102` pasó a `X8-120`.** Con él, `run_pipeline` elige X6-50-L y X4-10-L en algunas articulaciones (8.73 / 9.68 kg
-  en vez de 8.77 / 9.72 kg, PLA). `geometry_opt/results_summary.md` sigue con el catálogo anterior hasta que se regenere.
+  en vez de 8.77 / 9.72 kg, PLA). `geometry_opt/results_summary.md` regenerado el 2026-12-21 (32 motores vigentes); la
+  variante `--symmetric` no. `results/structure_v140_PLA_modelo_rr.csv` es la copia congelada de los tubos de septiembre
+  que usan `make_rr_xml --pla-legs` y `dimensionar_rr.py`: no borrar ni regenerar (define las masas del modelo final).
 - Todo el frente RR (código, referencias, agentes, `analisis/pata_rr/`, grabaciones) está commiteado. El usuario
   commitea directamente en `main` e incluye agentes y grabaciones; haz commit/push solo si lo pide.
 - `__pycache__/` está en `.gitignore` (los que se habían versionado por error se quitaron el 2026-11-10).

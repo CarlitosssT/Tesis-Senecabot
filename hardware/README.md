@@ -9,7 +9,8 @@ Tres líneas de trabajo:
 1. **Servos PWM** (`servos/`): control de las 12 articulaciones con servos vía ESP32 + PCA9685, medición de
    corriente (INA219) y análisis/animación de trayectorias de marcha.
 2. **Transmisión por paralelogramos** (`leg_transmission/`): diseño cinemático para mover rodilla y tobillo desde
-   el torso, y conversión del ciclo de marcha a ángulos de motor.
+   el torso, y conversión del ciclo de marcha a ángulos de motor. **Exploración anterior:** la arquitectura definitiva
+   es la pata RR "A par" (ver [`../docs/historia.md`](../docs/historia.md#dos-diseños-de-transmisión-de-la-pata)).
 3. **Actuador MyActuator por CAN** (`myactuator_esp32/`): control de posición de un motor MyActuator a través de
    una ESP32, seguimiento de trayectorias, GUI e identificación de sistema.
 
@@ -157,8 +158,8 @@ que traduce comandos de texto a tramas CAN. No se necesita adaptador USB-CAN, so
 
 ## Pendientes
 
-Ver la lista completa en [`../docs/historia.md`](../docs/historia.md#pendientes-conocidos). En resumen: calibrar
-la transmisión por paralelogramos, corregir la convención "90 = recto" de `plot_leg_actuator_angles.ipynb` y
+Ver la lista completa en [`../docs/historia.md`](../docs/historia.md#pendientes-conocidos). En resumen: construir
+una pata RR "A par" y reproducir la marcha del agente final, corregir la convención "90 = recto" de `plot_leg_actuator_angles.ipynb` y
 `phase_match_*.py`, identificar el modelo del MyActuator con los datos de `sysid/` y llevar la estimación de fase
 con IMU al hardware real. Del MyActuator ya está el modelo lineal (modo 0x400); falta la zona muerta/fricción,
 validarlo con trayectorias reales y diseñar el prefiltro/compensador.

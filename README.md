@@ -110,9 +110,11 @@ rediseñado para par ("A par") → marcha a media velocidad con apoyo largo → 
 y sus límites. Cada paso, con sus números, está en la cronología de [`docs/historia.md`](docs/historia.md).
 
 - **Hardware:** modelo del MyActuator identificado en modo 0x400: G(s) = 1.013 / (0.0146 s + 1) · e^(−0.005 s).
-  Falta la zona muerta, el compensador y calibrar offsets y signos de la transmisión por paralelogramos.
-- **Pendiente principal:** llevar la marcha final al robot físico; validar la inercia de rotor supuesta
-  (armature 0.01 kg·m²) y quitar el levantamiento extra de pie de FL/BR.
+  Falta la zona muerta, el compensador y construir la pata RR "A par", que es la arquitectura definitiva (los
+  paralelogramos de `hardware/leg_transmission/` quedan como exploración anterior).
+- **Alcance: hasta simulación.** Con la inercia identificada en el X4-36-L físico (0.026 kg·m²) el motor alcanza (7.4 N·m RMS,
+  nominal 10.5). Trabajo futuro: reentrenar con el lazo real del motor, retardo y ruido antes de pasar al robot físico; ver
+  [`simulacion/analisis/robustez/`](simulacion/analisis/robustez/). Queda también el levantamiento extra de pie de FL/BR.
 
 La lista completa de pendientes está al final de [`docs/historia.md`](docs/historia.md).
 

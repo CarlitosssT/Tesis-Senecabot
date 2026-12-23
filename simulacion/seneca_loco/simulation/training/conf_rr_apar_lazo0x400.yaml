@@ -1,0 +1,56 @@
+# ROBUSTNESS STAGE 1 (2026-12-21): the final half-speed A par agent (2026-11-23/15-53-56) fine-tuned with the loop the
+# real motor runs in motion mode 0x400 plus a command prefilter, instead of G(s) + a stiff PD (kp 3200, kd 25).
+#   ESP32: first-order prefilter on the policy command (tau 14.6 ms, gain 1) -> trajectory playback: the filtered command
+#   interpolated over the control step, its slope v as velocity feedforward (vff = 1, as the current firmware);
+#   motor: torque = kp (p - q) + kd (v - qdot), kp 500 / kd 5 (maximum gains of the mode), 5.34 ms delay;
+#   reflected rotor inertia 0.026 kg.m^2 (identified on the physical X4-36-L, hardware/myactuator_esp32/sysid/
+#   identificar_inercia.py; assumes the records were taken with kp 20 / kd 1).
+# Why the prefilter: without it the policy's 100 Hz command steps make the motors chatter. First attempt (Colab run
+# colab/lazo0x400_t01, tf_tau 0, lr 1e-4, 60M): stuck at ~0.4 s episodes, 32/32 falls, feet touching ~100 times/s,
+# 42 % of the time at the torque limit. Start policy on CPU MuJoCo (8 robots x 3 s, seneca_loco/CLAUDE.md 2026-12-21):
+# 4/5 falls without the prefilter (with or without vff), 0/8 with it (tau 14.6 or 7.3 ms, also with a 10 ms delay).
+# The prefilter is a requirement for the firmware (hardware/: "prefiltro/compensador tau ~ 15 ms").
+#
+#   python simulation/training/train.py --config-name conf_rr_apar_lazo0x400
+#
+# Meant to run on Google Colab (../../../colab/): every chunk starts from the previous one's PPOJax_final.pkl
+# (finetune.init_agent=... finetune.experiment.lr=...). Polishing lr (3e-5): the start policy already walks.
+defaults:
+  - override hydra/job_logging: default
+  - override hydra/launcher: basic
+
+hydra:
+  run:
+    dir: ${oc.env:SENECA_HOME,/home/andre/Tesis-Senecabot/simulacion/seneca_loco}/artifacts/trained_agents_rr/${now:%Y-%m-%d}/${now:%H-%M-%S}
+
+wandb:
+  project: "deepmimic_senecabot_rr"
+
+finetune:
+  init_agent: artifacts/trained_agents_rr/2026-11-23/15-53-56/PPOJax_final.pkl
+  reference: data/processed_data/trajectory_adapted_rr_apar_0p70_df.npz
+  curriculum_frac: null
+  init_std: null
+
+  experiment:               # merged over the init agent's saved experiment config (motor envelope, rewards...)
+    total_timesteps: 60e6
+    lr: 3e-5
+    ent_coef: 2e-3
+    num_envs: 1024
+    validation:
+      num: 10
+    env_params:
+      nconmax: 13000
+      xml_file: senecabot_loco_rr_apar_x436_nd_rigid_j026.xml
+      timestep: 0.0005
+      n_substeps: 20
+      control_params:
+        p_gain: 500.0
+        d_gain: 5.0
+        tf_gain: 1.0                     # prefilter gain (exactly 1 in the firmware; G(s) had 1.013)
+        tf_tau: 0.014612171384488929     # prefilter time constant [s] (= tau of G(s))
+        tf_delay: 0.005340280763591637
+        cmd_max_speed_dps: null
+        motion_interp: true
+        motion_max_speed_dps: 600.0
+        motion_vel_ff: 1.0

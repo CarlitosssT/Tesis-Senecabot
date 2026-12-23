@@ -206,6 +206,64 @@ Key milestones, newest first. Full diagnostic detail is in this file's git histo
 > Condensed on finalization (2026-06-12). The full 2026-06-05 → 2026-06-12 development log is
 > preserved in this file's git history. New post-finalization changes go below, newest first.
 
+### 2026-12-22 — Robustness stage 1 done; stage 2 (random delay + sensor noise) launched
+
+- Stage 1, second version (prefilter): Colab run **`colab/lazo0x400_pre_t01/PPOJax_final.pkl`** (60M, lr 3e-5, reward
+  unchanged). `eval_rr` (32x1000) with the real loop: 0 falls, 0.661 m/s (94 %), RMS 7.33 deg, touchdowns 0.84-1.66/s.
+  Robustness (64 x 5 s, falls): nominal 0, crank inertia 0.02-0.07 kg.m^2 0 (0.106: 27), delay 10 ms 0 (20 ms: 42), motor
+  speed x0.9 / x0.8 0, motor dry friction up to 1 N.m 0. Torque RMS of the worst motor 7.9 N.m (rated 10.5), at the peak
+  1.9 % of the time, crank speed p99 83 rpm.
+- Stage 2: `conf_rr_apar_lazo0x400_ruido.yaml`, from that agent: delay uniform in [3, 20] ms and white measurement noise at
+  [0, 1] x the "alto" level, resampled every episode (fork: `SensorNoiseRandomizer`, `tf_delay_range`). `eval_rr.py` evaluates
+  such agents in nominal conditions. `robustez.py`: new 15 ms delay and `combinado` (delay + noise) conditions.
+  Run `colab/lazo0x400_ruido_t01` crashed at start (the noise maps were built inside a jit trace; fixed and checked compiled on
+  CPU); relaunched as `colab/lazo0x400_ruido_t02`.
+- `t02` (level [0, 1], delay [3, 20] ms, lr 3e-5) cancelled at ~28M: episode length ~400 at 2M and only ~450 at 28M. `t03` from the
+  same stage 1 agent: level [0, 0.5] (~ the "bajo" level), delay [3, 15] ms, lr 1e-4 (command-line overrides).
+- `t03` FAILED: episode length 127 -> 41 by 7M and 29 from 13M on; cancelled at ~37M. lr 1e-4 destroys the gait (as in stage 1 `lazo0x400_t01`,
+  which also used it: part of that failure may be the lr, not only the missing prefilter).
+- State filter (`SensorNoiseRandomizer` `filter_gain`): complementary filter of height / orientation, low-pass of the trunk
+  velocity. Stage 1 agent without retraining (falls of 64): filter without noise 0; low noise 49 -> 16 (24 without the
+  velocity low-pass); high 64 -> 55; low + 15 ms delay 47. `t04`: with the filter, level [0, 0.6], delay [3, 16] ms, lr 3e-5.
+- **Stage 2 done: `colab/lazo0x400_ruido_t04/PPOJax_final.pkl`** (60M). `eval_rr`: 0/32 falls, 0.711 m/s, RMS 7.72 deg. Robustness
+  with its filter (falls of 64; stage 1 without filter in brackets): nominal 0; low noise 1 (49); high noise 36 (64); delay 10 / 15 / 20 ms
+  0 / 4 / 11 (0 / - / 42); 10 ms + low noise 4; 15 ms + high noise 47; inertia up to 0.07 0, 0.106 27 (27); motor speed x0.8 1.
+  Torque RMS of the worst motor 7.4 N.m.
+- Stage 3: `conf_rr_apar_lazo0x400_empujones.yaml` from t04: + friction [0.3, 1.0], trunk centre of mass +-3.5 cm, kicks up to
+  0.6 m/s every ~2 s (`SensorNoiseRandomizer` `friction_range`, `com_x_range`, `push_max`). Run `colab/lazo0x400_empujones_t01`.
+  Friction / centre of mass per robot checked on MJWarp against the compiled model (stage 1 agent: 41 vs 38 and 15 vs 11 falls).
+- **Stage 3 done: `colab/lazo0x400_empujones_t01/PPOJax_final.pkl`** (60M, reward unchanged in the three stages). `eval_rr`: 0/32
+  falls, 0.687 m/s (98 %), RMS 7.86 deg. Falls of 64 (stage 1 without state filter in brackets): nominal 0; pushes 0.3 / 0.6 m/s 1 / 22
+  (12 / 29); friction 0.3 1 (38), 0.4-0.8 0; centre of mass -3 / +3 cm 0 / 0 (11 / 0); torso +3 kg 0; low / high noise 0 / 24
+  (49 / 64); delay 10 / 15 / 20 ms 0 / 1 / 9 (0 / - / 42); 10 ms + low noise 0, + pushes 0.3 m/s 5; 15 ms + high noise 28. Torque RMS
+  of the worst motor 7.0 N.m nominal. Not tolerated: pushes 0.6 m/s, white noise of 2 cm / 2 deg, 20 ms. One training seed.
+- Rest of the stage 1 robustness (falls of 64), baseline for stages 2 and 3: torso +1 / 2 / 3 kg 0; pushes 0.3 / 0.6 m/s
+  12 / 29; friction 0.4-0.8 0, 0.3 38; noise low / high 49 / 64 (low, only height + orientation 35, only trunk velocity 10, only
+  joints 0); centre of mass -3 / +3 cm 11 / 0.
+
+### 2026-12-21 — Robustness stage 1: real motor loop + command prefilter
+
+- Why (user): retrain for what the robustness test (`../analisis/robustez/`) says the final agent does not tolerate.
+  Planned: 1) real 0x400 loop, 2) variable delay + trunk measurement noise, 3) pushes / friction. Only 1 is written.
+- `conf_rr_apar_lazo0x400.yaml`: from 2026-11-23/15-53-56; fork `TFPDControl` `motion_interp` with kp 500 / kd 5, 5.34 ms
+  delay, velocity feedforward and (second version) a 14.6 ms first-order prefilter of the command; model `senecabot_loco_rr_apar_x436_nd_rigid_j026.xml` = the final one with crank armature 0.026
+  (`make_rr_xml ... --crank-armature 0.026`); 60M per chunk.
+- Start policy on CPU MuJoCo (1 robot, 3 s): nominal control 0/5 falls, 0.66 m/s; new control 3/5 falls, peak torque near
+  saturation. Lower kd is worse as a start: 8/8 falls with kd 1 and 2, 5/8 with kd 3.
+- Smoke run on a Colab L4 (2.25M steps, lr annealed over them): 19.5k steps/s, start policy == init agent; validation return
+  37.9 -> 22.4, episode length 115 -> 38. As in 17-07-09 a dip is expected, hence 60M instead of the 20M first planned.
+- First version (no prefilter, `tf_tau` 0, lr 1e-4): Colab run `colab/lazo0x400_t01` (60M, 44 min) FAILED. Episode length
+  stuck at ~40 steps from 7M on (17-07-09 recovered from ~25M; this one never did); eval 32/32 falls, 0.18 m/s, RMS 23 deg,
+  touchdowns ~100/s per foot, actions saturated 42 %, knee / ankle qacc 190-350 rad/s^2: the motors chatter.
+- Why, with the start policy on CPU MuJoCo (5-8 robots x 3 s, falls): nominal 0, inertia 0.026 alone 0, interpolation
+  without / with feedforward (kp 3200 + G(s)) 0 / 0, kp 500 kd 5 keeping G(s) 0, kp 1500 kd 12 with G(s) 0;
+  kp 500 without the G(s) lag 2/5, + interpolation 4/5 (with or without feedforward); kp 500 + interpolation + the lag
+  of G(s) as a prefilter 0/8 (with feedforward 0.75 m/s, without 0.67), prefilter 7.3 ms 0/8, prefilter + 10 ms delay
+  0/8. The policy relies on its 100 Hz command steps being smoothed: the lag of G(s) did that.
+- Second version: the lag stays as a prefilter on the ESP32 (gain 1, 14.6 ms), feedforward 1, lr 3e-5 (polishing, the
+  start policy walks). A firmware requirement, see `../../hardware/CLAUDE.md` pending items.
+- Training on Google Colab (`../colab/`), the local GPU is in use. `analisis/robustez/robustez.py` now evaluates these agents too.
+
 ### 2026-11-23 — Final A par agent with a conservative X4-36-L envelope (83 rpm cap)
 
 - Why (user, poster): the linear X4-36-L envelope of the simulation (no-load 111 rpm from the catalogue, slope

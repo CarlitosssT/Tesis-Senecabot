@@ -77,10 +77,19 @@ Options added 2026-11-19/20: `--policy apar` (or a linkage .csv path), `--ctrl-f
 - The policies trained on the RRR model do not transfer: the gait has to be retrained on this XML (control = the 8 crank
   torques). `LINKAGE_XML` stays on the RRR model (the recorded gaits); `config.XML_RR_PATH` points to this file.
 
+- **Rotor inertia (2026-12-21):** `--crank-armature 0.026` writes that armature on the 8 crank joints (default: they inherit
+  0.01). Used for `senecabot_loco_rr_apar_x436_nd_rigid_j026.xml`; the other options are those of the final model.
+
 ## Actuator catalog (2026-11-10)
 
 `catalogo_myactuator/motors_MyActuator_Series_L_H_X.csv` now has 36 motors (added X4-10-L, X4-36-L, X6-50-L,
 X8-150, X10-200, X15-450; `X8-102` renamed to `X8-120`) plus diameter/length/radius columns and links to the
 characteristic curves (`catalogo_myactuator/README.md`). `catalog.load()` ignores the new columns. With the larger
 catalog the pipeline picks X6-50-L / X4-10-L for some joints (8.73 / 9.68 kg instead of 8.77 / 9.72 kg, PLA);
-`results_summary.md` has **not** been regenerated yet and still reflects the previous catalog.
+`results_summary.md` was regenerated on 2026-12-21 with the 32 motors still on sale; `results_summary_symmetric.md` was
+**not** and still reflects the previous catalog.
+
+`results/structure_v140_PLA_modelo_rr.csv` (2026-12-21) is a frozen copy of `structure_v140_PLA.csv` as of 2026-09-27.
+`make_rr_xml --pla-legs` and `analisis/dimensionamiento_rr/dimensionar_rr.py` read it, because the masses of the trained
+RR models come from it and the regenerated file differs (e.g. `br_foot` radius 7.76 -> 8.06 mm). With it,
+`make_rr_xml` still reproduces `senecabot_loco_rr_apar_x436_nd_rigid.xml` byte by byte.

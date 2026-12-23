@@ -35,6 +35,18 @@ At reset the filter and the delay buffer are set to the current joint angle, so 
   cap), so the motor cannot drive the joint faster than max_rpm (braking is still allowed up to the peak). Used to
   model the X4-36-L conservatively by its measured load curve (83 rpm up to ~17 N.m) instead of the catalogue no-load
   speed (111 rpm).
+
+[SENECA LOCAL CHANGE 2026-12-21] Optional motion-mode loop (off by default): motion_interp = True replaces the held
+  command by what the 0x400 loop of the real motor tracks when it plays a trajectory (hardware/myactuator_esp32): the
+  commanded angle is interpolated linearly over the control step, from where the interpolation was to the new command
+  (at most motion_max_speed_dps), and its slope v is the velocity feedforward:
+      torque = kp (p - q) + kd (v - qdot)        [p, v delayed by tf_delay]
+  Use it with the gains of the motor (p_gain <= 500, d_gain <= 5), tf_gain = 1 and the reflected rotor inertia in the
+  XML. tf_tau then acts as a first-order prefilter of the command (on p and v alike) on the ESP32, not as the motor's
+  response; tf_tau = 0 is no prefilter. motion_vel_ff (default 1) weights the feedforward (0: position only).
+
+[SENECA LOCAL CHANGE 2026-12-22] Optional random delay (off by default): tf_delay_range = [min, max] seconds samples the
+  delay uniformly at every episode reset instead of the fixed tf_delay.
 """
 from typing import Any, List, Tuple, Union
 from types import ModuleType
@@ -55,6 +67,12 @@ from loco_mujoco.core.utils import mj_jntname2qposid, mj_jntname2qvelid
 class TFPDControlState:
     filt: Union[np.ndarray, jax.Array]        # output of G(s): the angle the PD tracks [rad], shape (n_act,)
     delay_buf: Union[np.ndarray, jax.Array]   # past commands, newest first [rad], shape (n_buf, n_act)
+    # [SENECA LOCAL CHANGE 2026-12-21] only with motion_interp (None otherwise)
+    path: Any = None                          # interpolated command [rad], shape (n_act,)
+    start: Any = None                         # path at the beginning of the control step [rad], shape (n_act,)
+    tick: Any = None                          # simulation step within the control step
+    # [SENECA LOCAL CHANGE 2026-12-22] only with tf_delay_range (None otherwise)
+    delay: Any = None                         # delay of the current episode [simulation steps]
 
 
 class TFPDControl(ControlFunction):
@@ -73,6 +91,10 @@ class TFPDControl(ControlFunction):
                  motor_env_slope_rpm_per_Nm: Union[float, List[float]] = 0.0,
                  motor_max_rpm: Union[float, List[float], None] = None,
                  motor_max_rpm_band: float = 3.0,
+                 motion_interp: bool = False,
+                 motion_max_speed_dps: float = 600.0,
+                 motion_vel_ff: float = 1.0,
+                 tf_delay_range: Union[List[float], None] = None,
                  **kwargs: Any):
         """
         Args:
@@ -87,6 +109,12 @@ class TFPDControl(ControlFunction):
                 [SENECA LOCAL CHANGE 2026-11-20] torque-speed envelope (scalar or one per actuator); None = off.
             motor_max_rpm [rpm], motor_max_rpm_band [rpm]: [SENECA LOCAL CHANGE 2026-11-23] speed cap of the envelope
                 (needs motor_peak_torque); None = off.
+            motion_interp, motion_max_speed_dps [deg/s]: [SENECA LOCAL CHANGE 2026-12-21] interpolate the command over
+                the control step, with its slope as velocity feedforward (0x400 loop); False = off. Excludes
+                cmd_max_speed_dps (the interpolation already limits the speed). motion_vel_ff: weight of the
+                velocity feedforward (1 = the firmware's trajectory playback, 0 = position only, damping on qdot).
+            tf_delay_range [s, s]: [SENECA LOCAL CHANGE 2026-12-22] the delay is uniform in [min, max], sampled at every
+                reset; replaces tf_delay. None = off.
         """
         n = len(env._action_indices)
         self._jnt_names, ctrl_ranges = [], []
@@ -119,6 +147,11 @@ class TFPDControl(ControlFunction):
         self._delay_int = int(np.floor(d))
         self._delay_frac = d - self._delay_int
         self._n_buf = self._delay_int + 2
+        # [SENECA LOCAL CHANGE 2026-12-22] random delay per episode
+        self._delay_range = None if tf_delay_range is None else tuple(float(v) / self._dt for v in tf_delay_range)
+        if self._delay_range is not None:
+            assert 0.0 <= self._delay_range[0] <= self._delay_range[1], "tf_delay_range must be 0 <= min <= max"
+            self._n_buf = int(np.floor(self._delay_range[1])) + 2
 
         # [SENECA LOCAL CHANGE 2026-11-20] motor limits
         self._cmd_step = None if cmd_max_speed_dps is None else float(np.deg2rad(cmd_max_speed_dps)) * self._dt
@@ -140,6 +173,15 @@ class TFPDControl(ControlFunction):
             self._w_max = per_actuator(motor_max_rpm, "motor_max_rpm") * rpm                              # rad/s
             self._k_cap = self._peak / (float(motor_max_rpm_band) * rpm)                                 # N.m per rad/s
 
+        # [SENECA LOCAL CHANGE 2026-12-21] motion-mode loop
+        self._interp = bool(motion_interp)
+        if self._interp:
+            assert cmd_max_speed_dps is None, "motion_interp already limits the speed: set cmd_max_speed_dps to null"
+            assert np.all(self._p_gain > 0), "motion_interp needs p_gain > 0"
+            self._n_ticks = int(env._n_substeps) * int(env._n_intermediate_steps)       # simulation steps per control step
+            self._v_max = float(np.deg2rad(motion_max_speed_dps))
+            self._ff = float(motion_vel_ff) * self._d_gain / self._p_gain              # kd v as a shift of the command [s]
+
         super().__init__(env, -np.ones(n), np.ones(n), **kwargs)
 
     @property
@@ -149,16 +191,32 @@ class TFPDControl(ControlFunction):
     def init_state(self, env: Any, key: Any, model: Union[MjModel, Model], data: Union[MjData, Data],
                    backend: ModuleType) -> TFPDControlState:
         assert_backend_is_supported(backend)
-        q = data.qpos[self._qpos_ids]
-        return TFPDControlState(filt=q, delay_buf=backend.tile(self._at_rest_command(q), (self._n_buf, 1)))
+        return self._rest_state(data.qpos[self._qpos_ids], backend)
 
     def reset(self, env: Any, model: Union[MjModel, Model], data: Union[MjData, Data], carry: Any,
               backend: ModuleType) -> Tuple[Union[MjData, Data], Any]:
         """Start at rest on the reset pose (called after the initial state handler set qpos)."""
         assert_backend_is_supported(backend)
-        q = data.qpos[self._qpos_ids]
-        state = TFPDControlState(filt=q, delay_buf=backend.tile(self._at_rest_command(q), (self._n_buf, 1)))
+        state = self._rest_state(data.qpos[self._qpos_ids], backend)
+        if self._delay_range is not None:       # [SENECA LOCAL CHANGE 2026-12-22]
+            if backend == np:
+                u = np.random.uniform()
+            else:
+                key, _k = jax.random.split(carry.key)
+                carry, u = carry.replace(key=key), jax.random.uniform(_k)
+            lo, hi = self._delay_range
+            state = state.replace(delay=backend.asarray(lo + (hi - lo) * u, dtype=backend.float32))
         return data, carry.replace(control_func_state=state)
+
+    def _rest_state(self, q, backend):
+        """Filter, delay buffer and (motion_interp) interpolation at rest on the angles q."""
+        rest = self._at_rest_command(q)
+        state = TFPDControlState(filt=q, delay_buf=backend.tile(rest, (self._n_buf, 1)))
+        if self._interp:                        # [SENECA LOCAL CHANGE 2026-12-21]
+            state = state.replace(path=rest, start=rest, tick=backend.zeros((), dtype=backend.int32))
+        if self._delay_range is not None:       # [SENECA LOCAL CHANGE 2026-12-22] middle of the range until a reset
+            state = state.replace(delay=backend.asarray(0.5 * sum(self._delay_range), dtype=backend.float32))
+        return state
 
     def _at_rest_command(self, q):
         """Command whose steady-state output of G(s) is q."""
@@ -174,10 +232,23 @@ class TFPDControl(ControlFunction):
             prev = state.delay_buf[0]
             command = prev + backend.clip(command - prev, -self._cmd_step, self._cmd_step)
 
+        new = {}
+        if self._interp:                        # [SENECA LOCAL CHANGE 2026-12-21] 0x400 loop: interpolation + feedforward
+            start = backend.where(state.tick == 0, state.path, state.start)
+            v = backend.clip((command - start) / (self._n_ticks * self._dt), -self._v_max, self._v_max)
+            path = state.path + v * self._dt
+            new = dict(path=path, start=start, tick=(state.tick + 1) % self._n_ticks)
+            command = path + self._ff * v       # kp (p - q) + kd (v - qdot) = kp (p + kd/kp v - q) - kd qdot
+
         # delay: newest command first, interpolate between the two samples around Td
         buf = backend.concatenate([command[None, :], state.delay_buf[:-1]], axis=0)
-        delayed = ((1.0 - self._delay_frac) * buf[self._delay_int]
-                   + self._delay_frac * buf[self._delay_int + 1])
+        if self._delay_range is None:
+            delayed = ((1.0 - self._delay_frac) * buf[self._delay_int]
+                       + self._delay_frac * buf[self._delay_int + 1])
+        else:                                   # [SENECA LOCAL CHANGE 2026-12-22] delay of this episode
+            i = backend.clip(backend.floor(state.delay).astype(backend.int32), 0, self._n_buf - 2)
+            frac = state.delay - i
+            delayed = (1.0 - frac) * buf[i] + frac * buf[i + 1]
 
         # first order lag (exact for a command held over dt), gain K
         target = self._center + self._gain * (delayed - self._center)
@@ -196,5 +267,5 @@ class TFPDControl(ControlFunction):
             torque = backend.clip(torque, lower, upper)
         torque = backend.clip(torque, self._ctrl_ranges[:, 0], self._ctrl_ranges[:, 1])
 
-        carry = carry.replace(control_func_state=TFPDControlState(filt=filt, delay_buf=buf))
+        carry = carry.replace(control_func_state=state.replace(filt=filt, delay_buf=buf, **new))
         return torque, carry

@@ -141,11 +141,13 @@ def _motor(name):
 
 def _pla_legs(leg, lower):
     """2026-11-20: tibia and metatarsus as hollow PLA tubes of the RRR v140 structure design (geometry_opt,
-    results/structure_v140_PLA.csv, R_combined; wall MIN_WALL_THICKNESS_MM) and a PLA foot sphere, as the motor
+    results/structure_v140_PLA_modelo_rr.csv, R_combined; wall MIN_WALL_THICKNESS_MM) and a PLA foot sphere, as the motor
     selection of analisis/mecanismos_rr (mecanismos.build_model). The capsules keep their size (collisions, visual)
     with mass 0; a massless-collision cylinder carries the tube mass and inertia. Without it the capsules get
-    MuJoCo's default density (1000 kg/m^3 on r = 20-25 mm): 0.57-0.80 kg per leg instead of ~0.15 kg."""
-    radii = pd.read_csv(C.RESULTS_DIR / "structure_v140_PLA.csv", index_col=0)["R_combined"]
+    MuJoCo's default density (1000 kg/m^3 on r = 20-25 mm): 0.57-0.80 kg per leg instead of ~0.15 kg.
+    2026-12-21: the radii are a frozen copy of the design of 2026-09-27 (the one the trained RR models use);
+    structure_v140_PLA.csv changes every time run_pipeline is run with another catalog."""
+    radii = pd.read_csv(C.RESULTS_DIR / "structure_v140_PLA_modelo_rr.csv", index_col=0)["R_combined"]
     rho, t = C.MATERIALS["PLA"]["density_kg_m3"], C.MIN_WALL_THICKNESS_MM / 1000.0
     caps = list(re.finditer(r'<geom type="capsule" fromto="0 0 0 0 0 -([\d.]+)" size="([\d.]+)"([^/]*)/>', lower))
     assert len(caps) >= 2, f"{leg}: tibia / metatarsus capsules not found"
@@ -179,7 +181,8 @@ def crank_interval(row, which="rr1", margin_deg=CRANK_LIMIT_MARGIN_DEG):
 
 
 def generate(src_text, key=None, with_linkage=True, material=None, ctrl_key=None, motor=None, pla_legs=False,
-             crank_limits=(), no_crank_damping=False, loop_solref=None, loop_solimp=None, ctrl_max=None):
+             crank_limits=(), no_crank_damping=False, loop_solref=None, loop_solimp=None, ctrl_max=None,
+             crank_armature=None):
     """`motor` (2026-11-20, catalog name, e.g. "X4-36-L"): the 8 crank motors are that model: their masses on the torso
     at the crank axes and every crank ctrlrange = its peak torque (overrides material; with ctrl_key only the masses).
     `pla_legs` (2026-11-20): tibia / metatarsus / foot masses as PLA tubes (_pla_legs).
@@ -188,7 +191,8 @@ def generate(src_text, key=None, with_linkage=True, material=None, ctrl_key=None
     0.2 N.m from the thesis model's joint default; with a motor model the motor friction is in its curve).
     `loop_solref` / `loop_solimp` (2026-11-20, e.g. "0.004 1" / "0.95 0.99 0.001"): solver parameters of the loop
     `connect` equalities (MuJoCo default solref 0.02 1: the loops stretched 2-25 mm under the gait loads).
-    `ctrl_max` (2026-11-22): every crank ctrlrange = +-ctrl_max N.m (overrides motor / material / ctrl_key)."""
+    `ctrl_max` (2026-11-22): every crank ctrlrange = +-ctrl_max N.m (overrides motor / material / ctrl_key).
+    `crank_armature` (2026-12-21): rotor inertia reflected to the crank on the 8 crank joints (None: they inherit 0.01)."""
     motor = _motor(motor) if (motor and with_linkage) else None
     rows = _leg_rows(key) if with_linkage else {}
     cfgs = {leg: LK.reference_configuration(r) for leg, r in rows.items()}
@@ -224,6 +228,11 @@ def generate(src_text, key=None, with_linkage=True, material=None, ctrl_key=None
                     extra = extra.replace(f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0"',
                                           f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0" damping="0" '
                                           f'frictionloss="0"', 1)
+            if crank_armature is not None:
+                for which in ("rr1", "rr2"):
+                    old = f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0"'
+                    assert old in extra
+                    extra = extra.replace(old, f'{old} armature="{crank_armature:g}"')
             for which in crank_limits:
                 lo, hi = crank_interval(row, which)
                 extra = extra.replace(f'<joint name="{leg}_{which}_joint" type="hinge" axis="0 -1 0"',
@@ -314,12 +323,15 @@ def main(argv=None):
     ap.add_argument("--loop-solref", default=None, help='solref of the loop connect equalities, e.g. "0.004 1" (default: MuJoCo\'s 0.02 1)')
     ap.add_argument("--loop-solimp", default=None, help='solimp of the loop connect equalities, e.g. "0.95 0.99 0.001"')
     ap.add_argument("--ctrl-max", type=float, default=None, help="every crank ctrlrange = +- this torque [N.m]")
+    ap.add_argument("--crank-armature", type=float, default=None,
+                    help="rotor inertia reflected to the crank [kg.m^2] on the 8 crank joints (default: 0.01, the joint default)")
     ap.add_argument("--no-linkage", action="store_true", help="plain RR model without the bar mechanisms")
     ap.add_argument("--out", default=str(C.XML_RR_PATH))
     args = ap.parse_args(argv)
     src = C.XML_PATH.read_text(encoding="utf8")
     text = generate(src, args.policy, not args.no_linkage, args.material, args.ctrl_from, args.motor, args.pla_legs,
-                    tuple(args.crank_limits), args.no_crank_damping, args.loop_solref, args.loop_solimp, args.ctrl_max)
+                    tuple(args.crank_limits), args.no_crank_damping, args.loop_solref, args.loop_solimp, args.ctrl_max,
+                    args.crank_armature)
     note = NOTE.replace("__LINKAGE__", "Plain RR model, no bar mechanisms." if args.no_linkage else NOTE_LINK + f" Design: policy {args.policy}."
                                   + (f" Crank motors: 8 x {args.motor} (mass on the torso at the crank axes"
                                      + (f", ctrlrange of {args.ctrl_from})." if args.ctrl_from else ", ctrlrange = peak torque).")
@@ -330,7 +342,8 @@ def main(argv=None):
                                   + (" Crank joints without damping / dry friction." if args.no_crank_damping else "")
                                   + (f" Loop equalities: solref {args.loop_solref}, solimp {args.loop_solimp}."
                                      if (args.loop_solref or args.loop_solimp) else "")
-                                  + (f" Crank ctrlrange +-{args.ctrl_max:g} N.m." if args.ctrl_max else ""))
+                                  + (f" Crank ctrlrange +-{args.ctrl_max:g} N.m." if args.ctrl_max else "")
+                                  + (f" Crank armature {args.crank_armature:g} kg.m^2." if args.crank_armature is not None else ""))
     text = text.replace("    <!-- LEG SEGMENT NAMING.", note + "\n    <!-- LEG SEGMENT NAMING.", 1)
     open(args.out, "w", encoding="utf8").write(text)
     print(f"written {args.out}")

@@ -1,0 +1,391 @@
+INFO:2026-12-21 20:46:36,877:jax._src.xla_bridge:822: Unable to initialize backend 'tpu': INTERNAL: Failed to open libtpu.so: libtpu.so: cannot open shared object file: No such file or directory
+[2026-12-21 20:46:36,877][jax._src.xla_bridge][INFO] - Unable to initialize backend 'tpu': INTERNAL: Failed to open libtpu.so: libtpu.so: cannot open shared object file: No such file or directory
+/content/senecabot/loco-mujoco-seneca/loco_mujoco/core/mujoco_mjx.py:94: UserWarning: mjwarp is experimental and may not work with all environments. Resetting is error prone. Training might work, but will not be optimal.
+  warnings.warn(
+Warp 1.12.1 initialized:
+   CUDA Toolkit 12.9, Driver 13.0
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA L4" (22 GiB, sm_89, mempool enabled)
+   Kernel cache:
+     /root/.cache/warp/1.12.1
+Warp DeprecationWarning: The symbol `warp.types.warp_type_to_np_dtype` will soon be removed from the public API. It can still be accessed from `warp._src.types.warp_type_to_np_dtype` but might be changed or removed without notice.
+/content/senecabot/loco-mujoco-seneca/loco_mujoco/core/mujoco_mjx.py:94: UserWarning: mjwarp is experimental and may not work with all environments. Resetting is error prone. Training might work, but will not be optimal.
+  warnings.warn(
+[finetune] obs 374 -> 374; new entries [] at []
+Module mujoco.mjx.warp.ffi 98d2031 load on device 'cuda:0' took 0.65 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.smooth 26bbc02 load on device 'cuda:0' took 8.07 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.collision_driver 88f7770 load on device 'cuda:0' took 0.68 ms  (cached)
+Module _nxn_broadphase__locals__kernel_c763f4cb c763f4c load on device 'cuda:0' took 0.85 ms  (cached)
+Module _primitive_narrowphase__locals__primitive_narrowphase_d126b47c d126b47 load on device 'cuda:0' took 1.44 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.constraint c567367 load on device 'cuda:0' took 3.52 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.forward 16fbac8 load on device 'cuda:0' took 1.83 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.passive 8bfe11c load on device 'cuda:0' took 1.48 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.forward 8f5355c load on device 'cuda:0' took 1.81 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.support dd3f924 load on device 'cuda:0' took 0.73 ms  (cached)
+Module _tile_cholesky_factorize_solve__locals__cholesky_factorize_solve_192b6b0b e7dff32 load on device 'cuda:0' took 42.52 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.solver b116efb load on device 'cuda:0' took 2.34 ms  (cached)
+Module solve_init_jaref__locals__kernel_0547b166 0547b16 load on device 'cuda:0' took 0.78 ms  (cached)
+Module mul_m_dense__locals___mul_m_dense_7c0d1ff4 7c0d1ff load on device 'cuda:0' took 0.74 ms  (cached)
+Module update_constraint_efc__locals__kernel_81015163 8101516 load on device 'cuda:0' took 0.73 ms  (cached)
+Module update_constraint_gauss_cost__locals__kernel_2e84c15f 2e84c15 load on device 'cuda:0' took 0.68 ms  (cached)
+Module update_gradient_JTDAJ_dense_tiled__locals__kernel_7dcf39c0 760f74a load on device 'cuda:0' took 1.16 ms  (cached)
+Module update_gradient_cholesky__locals__kernel_72cfdeaf b20c8d1 load on device 'cuda:0' took 43.17 ms  (cached)
+Module linesearch_iterative__locals__kernel_f2a333a5 de36de8 load on device 'cuda:0' took 1.28 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.sensor 18a78e5 load on device 'cuda:0' took 3.53 ms  (cached)
+Module _tile_euler_dense__locals__euler_dense_ce39708a 86a85e8 load on device 'cuda:0' took 43.41 ms  (cached)
+[finetune] new entries normalization: mean [], std []
+[finetune] start policy/value == init agent's (max |diff| 0.0e+00)
+[train] 20:49:18  step     409,600  return   146.52  length   116.5  entropy -21.77
+[train] 20:49:26  step     614,400  return   102.23  length    85.1  entropy -21.67
+[train] 20:49:35  step     819,200  return    41.93  length    67.7  entropy -21.57
+[train] 20:49:43  step   1,024,000  return    28.76  length    70.9  entropy -21.47
+[train] 20:49:52  step   1,228,800  return    26.20  length    82.0  entropy -21.38
+[train] 20:50:00  step   1,433,600  return    23.56  length    86.2  entropy -21.28
+[train] 20:50:09  step   1,638,400  return    20.23  length    75.9  entropy -21.19
+[train] 20:50:17  step   1,843,200  return    17.91  length    74.8  entropy -21.10
+[train] 20:50:25  step   2,048,000  return    16.29  length    71.6  entropy -21.01
+[train] 20:50:34  step   2,252,800  return    16.73  length    81.2  entropy -20.93
+[train] 20:50:42  step   2,457,600  return    16.11  length    84.6  entropy -20.84
+[train] 20:50:51  step   2,662,400  return    18.17  length    87.4  entropy -20.76
+[train] 20:50:59  step   2,867,200  return    20.08  length    92.0  entropy -20.67
+[train] 20:51:08  step   3,072,000  return    18.26  length    87.3  entropy -20.59
+[train] 20:51:16  step   3,276,800  return    16.77  length    82.1  entropy -20.51
+[train] 20:51:25  step   3,481,600  return    21.51  length    82.4  entropy -20.42
+[train] 20:51:33  step   3,686,400  return    22.10  length    75.9  entropy -20.33
+[train] 20:51:42  step   3,891,200  return    19.64  length    71.8  entropy -20.24
+[train] 20:51:50  step   4,096,000  return    18.99  length    73.6  entropy -20.16
+[train] 20:51:59  step   4,300,800  return    19.08  length    67.9  entropy -20.07
+[train] 20:52:07  step   4,505,600  return    16.61  length    69.2  entropy -19.98
+[train] 20:52:15  step   4,710,400  return    13.38  length    51.1  entropy -19.89
+[train] 20:52:24  step   4,915,200  return    11.50  length    45.3  entropy -19.80
+[train] 20:52:32  step   5,120,000  return     9.60  length    51.1  entropy -19.72
+[train] 20:52:40  step   5,324,800  return    10.90  length    53.1  entropy -19.64
+[train] 20:52:48  step   5,529,600  return    11.90  length    55.7  entropy -19.56
+[train] 20:52:57  step   5,734,400  return    10.59  length    52.4  entropy -19.48
+[train] 20:53:05  step   5,939,200  return    11.08  length    47.7  entropy -19.39
+[train] 20:53:15  step   6,144,000  return     9.16  length    43.4  entropy -19.31  | validation return     9.11
+[train] 20:53:23  step   6,348,800  return     8.89  length    41.1  entropy -19.23
+[train] 20:53:31  step   6,553,600  return     8.29  length    39.1  entropy -19.15
+[train] 20:53:40  step   6,758,400  return     8.09  length    36.8  entropy -19.06
+[train] 20:53:48  step   6,963,200  return     8.00  length    31.7  entropy -18.98
+[train] 20:53:57  step   7,168,000  return     8.07  length    34.1  entropy -18.91
+[train] 20:54:05  step   7,372,800  return     8.16  length    32.4  entropy -18.83
+[train] 20:54:13  step   7,577,600  return     8.40  length    36.4  entropy -18.76
+[train] 20:54:21  step   7,782,400  return     8.40  length    45.0  entropy -18.69
+[train] 20:54:29  step   7,987,200  return     9.38  length    37.5  entropy -18.61
+[train] 20:54:38  step   8,192,000  return     9.48  length    37.6  entropy -18.55
+[train] 20:54:46  step   8,396,800  return     9.95  length    46.6  entropy -18.48
+[train] 20:54:54  step   8,601,600  return     9.15  length    49.8  entropy -18.41
+[train] 20:55:02  step   8,806,400  return     9.71  length    47.5  entropy -18.34
+[train] 20:55:10  step   9,011,200  return     9.87  length    43.8  entropy -18.28
+[train] 20:55:19  step   9,216,000  return    10.08  length    42.8  entropy -18.22
+[train] 20:55:27  step   9,420,800  return    10.05  length    43.6  entropy -18.15
+[train] 20:55:35  step   9,625,600  return     9.47  length    41.6  entropy -18.09
+[train] 20:55:43  step   9,830,400  return     8.23  length    43.8  entropy -18.02
+[train] 20:55:51  step  10,035,200  return     8.12  length    44.2  entropy -17.96
+[train] 20:55:59  step  10,240,000  return     7.63  length    41.9  entropy -17.90
+[train] 20:56:07  step  10,444,800  return     6.79  length    39.3  entropy -17.83
+[train] 20:56:15  step  10,649,600  return     7.41  length    39.6  entropy -17.77
+[train] 20:56:23  step  10,854,400  return     7.01  length    40.5  entropy -17.72
+[train] 20:56:31  step  11,059,200  return     6.75  length    40.3  entropy -17.67
+[train] 20:56:39  step  11,264,000  return     6.74  length    41.0  entropy -17.62
+[train] 20:56:47  step  11,468,800  return     6.78  length    40.1  entropy -17.56
+[train] 20:56:55  step  11,673,600  return     7.17  length    34.9  entropy -17.51
+[train] 20:57:03  step  11,878,400  return     7.19  length    37.5  entropy -17.49
+[train] 20:57:13  step  12,083,200  return     7.59  length    38.0  entropy -17.44  | validation return     7.45
+[train] 20:57:21  step  12,288,000  return     7.74  length    38.5  entropy -17.41
+[train] 20:57:28  step  12,492,800  return     7.25  length    35.9  entropy -17.38
+[train] 20:57:36  step  12,697,600  return     7.33  length    33.8  entropy -17.33
+[train] 20:57:44  step  12,902,400  return     7.39  length    34.3  entropy -17.32
+[train] 20:57:52  step  13,107,200  return     7.40  length    35.1  entropy -17.28
+[train] 20:58:00  step  13,312,000  return     7.96  length    36.1  entropy -17.24
+[train] 20:58:08  step  13,516,800  return     8.31  length    37.1  entropy -17.23
+[train] 20:58:16  step  13,721,600  return     7.97  length    37.8  entropy -17.22
+[train] 20:58:24  step  13,926,400  return     7.73  length    37.6  entropy -17.19
+[train] 20:58:33  step  14,131,200  return     7.93  length    35.9  entropy -17.18
+[train] 20:58:41  step  14,336,000  return     8.08  length    33.9  entropy -17.16
+[train] 20:58:49  step  14,540,800  return     8.12  length    35.7  entropy -17.14
+[train] 20:58:57  step  14,745,600  return     8.83  length    37.9  entropy -17.08
+[train] 20:59:05  step  14,950,400  return     8.83  length    38.1  entropy -17.07
+[train] 20:59:13  step  15,155,200  return     8.86  length    38.1  entropy -17.05
+[train] 20:59:22  step  15,360,000  return     8.78  length    38.0  entropy -17.04
+[train] 20:59:30  step  15,564,800  return     8.82  length    37.8  entropy -17.02
+[train] 20:59:38  step  15,769,600  return     8.98  length    37.8  entropy -17.01
+[train] 20:59:47  step  15,974,400  return     9.04  length    38.2  entropy -16.99
+[train] 20:59:55  step  16,179,200  return     9.06  length    37.9  entropy -16.98
+[train] 21:00:03  step  16,384,000  return     9.16  length    37.9  entropy -16.96
+[train] 21:00:11  step  16,588,800  return     9.26  length    38.1  entropy -16.94
+[train] 21:00:20  step  16,793,600  return     9.26  length    37.4  entropy -16.93
+[train] 21:00:28  step  16,998,400  return     9.27  length    38.8  entropy -16.91
+[train] 21:00:36  step  17,203,200  return     9.33  length    38.2  entropy -16.89
+[train] 21:00:44  step  17,408,000  return     9.39  length    38.7  entropy -16.87
+[train] 21:00:53  step  17,612,800  return     9.42  length    38.8  entropy -16.85
+[train] 21:01:01  step  17,817,600  return     9.46  length    38.6  entropy -16.83
+[train] 21:01:11  step  18,022,400  return     9.49  length    38.7  entropy -16.82  | validation return     9.80
+[train] 21:01:19  step  18,227,200  return     9.43  length    38.8  entropy -16.80
+[train] 21:01:28  step  18,432,000  return     9.69  length    38.5  entropy -16.78
+[train] 21:01:36  step  18,636,800  return     9.69  length    38.6  entropy -16.76
+[train] 21:01:44  step  18,841,600  return     9.61  length    38.6  entropy -16.74
+[train] 21:01:52  step  19,046,400  return     9.75  length    38.0  entropy -16.72
+[train] 21:02:01  step  19,251,200  return     9.85  length    38.1  entropy -16.69
+[train] 21:02:09  step  19,456,000  return     9.71  length    39.1  entropy -16.67
+[train] 21:02:17  step  19,660,800  return     9.84  length    38.1  entropy -16.65
+[train] 21:02:25  step  19,865,600  return     9.88  length    38.7  entropy -16.63
+[train] 21:02:34  step  20,070,400  return     9.80  length    38.2  entropy -16.61
+[train] 21:02:42  step  20,275,200  return     9.81  length    39.1  entropy -16.59
+[train] 21:02:50  step  20,480,000  return    10.07  length    38.7  entropy -16.57
+[train] 21:02:58  step  20,684,800  return    10.20  length    38.7  entropy -16.55
+[train] 21:03:07  step  20,889,600  return    10.15  length    38.1  entropy -16.53
+[train] 21:03:15  step  21,094,400  return    10.09  length    38.7  entropy -16.50
+[train] 21:03:23  step  21,299,200  return    10.03  length    38.6  entropy -16.48
+[train] 21:03:31  step  21,504,000  return    10.29  length    38.5  entropy -16.47
+[train] 21:03:40  step  21,708,800  return    10.14  length    38.8  entropy -16.45
+[train] 21:03:48  step  21,913,600  return    10.19  length    38.5  entropy -16.43
+[train] 21:03:56  step  22,118,400  return    10.15  length    38.7  entropy -16.41
+[train] 21:04:04  step  22,323,200  return    10.31  length    38.2  entropy -16.39
+[train] 21:04:13  step  22,528,000  return    10.48  length    38.9  entropy -16.37
+[train] 21:04:21  step  22,732,800  return    10.21  length    38.8  entropy -16.35
+[train] 21:04:29  step  22,937,600  return    10.49  length    38.6  entropy -16.33
+[train] 21:04:38  step  23,142,400  return    10.63  length    38.3  entropy -16.31
+[train] 21:04:46  step  23,347,200  return    10.56  length    38.4  entropy -16.30
+[train] 21:04:54  step  23,552,000  return    10.66  length    38.2  entropy -16.28
+[train] 21:05:02  step  23,756,800  return    10.58  length    38.5  entropy -16.27
+[train] 21:05:13  step  23,961,600  return    10.49  length    38.5  entropy -16.24  | validation return    10.89
+[train] 21:05:21  step  24,166,400  return    10.76  length    38.3  entropy -16.22
+[train] 21:05:29  step  24,371,200  return    10.76  length    38.7  entropy -16.21
+[train] 21:05:38  step  24,576,000  return    10.58  length    38.2  entropy -16.19
+[train] 21:05:46  step  24,780,800  return    10.64  length    38.1  entropy -16.17
+[train] 21:05:54  step  24,985,600  return    10.89  length    38.1  entropy -16.16
+[train] 21:06:02  step  25,190,400  return    10.79  length    37.9  entropy -16.14
+[train] 21:06:11  step  25,395,200  return    10.85  length    38.2  entropy -16.12
+[train] 21:06:19  step  25,600,000  return    11.03  length    38.3  entropy -16.11
+[train] 21:06:27  step  25,804,800  return    11.01  length    38.0  entropy -16.10
+[train] 21:06:36  step  26,009,600  return    10.96  length    38.6  entropy -16.08
+[train] 21:06:44  step  26,214,400  return    11.10  length    38.0  entropy -16.07
+[train] 21:06:52  step  26,419,200  return    10.98  length    38.1  entropy -16.05
+[train] 21:07:00  step  26,624,000  return    11.13  length    38.5  entropy -16.03
+[train] 21:07:09  step  26,828,800  return    11.12  length    38.4  entropy -16.02
+[train] 21:07:17  step  27,033,600  return    11.23  length    38.8  entropy -16.01
+[train] 21:07:25  step  27,238,400  return    11.22  length    38.6  entropy -15.99
+[train] 21:07:34  step  27,443,200  return    11.36  length    39.0  entropy -15.98
+[train] 21:07:42  step  27,648,000  return    11.22  length    38.3  entropy -15.96
+[train] 21:07:50  step  27,852,800  return    11.45  length    38.8  entropy -15.95
+[train] 21:07:58  step  28,057,600  return    11.51  length    38.4  entropy -15.94
+[train] 21:08:07  step  28,262,400  return    11.43  length    38.5  entropy -15.92
+[train] 21:08:15  step  28,467,200  return    11.56  length    38.6  entropy -15.91
+[train] 21:08:23  step  28,672,000  return    11.53  length    38.4  entropy -15.90
+[train] 21:08:32  step  28,876,800  return    11.47  length    38.7  entropy -15.89
+[train] 21:08:40  step  29,081,600  return    11.62  length    37.8  entropy -15.88
+[train] 21:08:48  step  29,286,400  return    11.62  length    38.8  entropy -15.87
+[train] 21:08:57  step  29,491,200  return    11.68  length    38.5  entropy -15.86
+[train] 21:09:05  step  29,696,000  return    11.66  length    38.8  entropy -15.86
+[train] 21:09:15  step  29,900,800  return    11.99  length    38.4  entropy -15.85  | validation return    11.57
+[train] 21:09:23  step  30,105,600  return    11.75  length    38.7  entropy -15.84
+[train] 21:09:32  step  30,310,400  return    11.81  length    38.2  entropy -15.84
+[train] 21:09:40  step  30,515,200  return    11.86  length    39.2  entropy -15.83
+[train] 21:09:48  step  30,720,000  return    11.81  length    38.6  entropy -15.82
+[train] 21:09:57  step  30,924,800  return    11.94  length    38.6  entropy -15.81
+[train] 21:10:05  step  31,129,600  return    11.96  length    38.4  entropy -15.80
+[train] 21:10:13  step  31,334,400  return    12.13  length    38.6  entropy -15.79
+[train] 21:10:21  step  31,539,200  return    12.12  length    39.2  entropy -15.78
+[train] 21:10:30  step  31,744,000  return    11.98  length    39.0  entropy -15.77
+[train] 21:10:38  step  31,948,800  return    12.30  length    38.1  entropy -15.77
+[train] 21:10:46  step  32,153,600  return    12.20  length    38.7  entropy -15.76
+[train] 21:10:54  step  32,358,400  return    12.36  length    38.1  entropy -15.74
+[train] 21:11:03  step  32,563,200  return    12.22  length    38.2  entropy -15.74
+[train] 21:11:11  step  32,768,000  return    12.25  length    38.9  entropy -15.73
+[train] 21:11:19  step  32,972,800  return    12.43  length    38.7  entropy -15.73
+[train] 21:11:27  step  33,177,600  return    12.38  length    38.9  entropy -15.72
+[train] 21:11:36  step  33,382,400  return    12.33  length    39.1  entropy -15.71
+[train] 21:11:44  step  33,587,200  return    12.47  length    38.7  entropy -15.71
+[train] 21:11:52  step  33,792,000  return    12.55  length    38.8  entropy -15.70
+[train] 21:12:01  step  33,996,800  return    12.43  length    39.1  entropy -15.70
+[train] 21:12:09  step  34,201,600  return    12.66  length    39.1  entropy -15.69
+[train] 21:12:17  step  34,406,400  return    12.70  length    39.2  entropy -15.69
+[train] 21:12:25  step  34,611,200  return    12.82  length    39.3  entropy -15.69
+[train] 21:12:34  step  34,816,000  return    12.82  length    38.9  entropy -15.68
+[train] 21:12:42  step  35,020,800  return    12.72  length    38.6  entropy -15.67
+[train] 21:12:50  step  35,225,600  return    12.81  length    39.9  entropy -15.67
+[train] 21:12:59  step  35,430,400  return    12.65  length    38.6  entropy -15.67
+[train] 21:13:07  step  35,635,200  return    12.85  length    39.8  entropy -15.66
+[train] 21:13:17  step  35,840,000  return    12.86  length    39.2  entropy -15.66  | validation return    12.93
+[train] 21:13:26  step  36,044,800  return    12.91  length    39.2  entropy -15.65
+[train] 21:13:34  step  36,249,600  return    13.02  length    38.8  entropy -15.65
+[train] 21:13:42  step  36,454,400  return    12.96  length    39.2  entropy -15.65
+[train] 21:13:50  step  36,659,200  return    13.03  length    39.0  entropy -15.65
+[train] 21:13:59  step  36,864,000  return    13.02  length    38.8  entropy -15.64
+[train] 21:14:07  step  37,068,800  return    12.99  length    38.6  entropy -15.64
+[train] 21:14:15  step  37,273,600  return    13.02  length    39.1  entropy -15.64
+[train] 21:14:24  step  37,478,400  return    12.99  length    39.3  entropy -15.63
+[train] 21:14:32  step  37,683,200  return    13.28  length    39.2  entropy -15.63
+[train] 21:14:40  step  37,888,000  return    13.17  length    39.3  entropy -15.63
+[train] 21:14:48  step  38,092,800  return    13.33  length    39.1  entropy -15.62
+[train] 21:14:57  step  38,297,600  return    13.27  length    39.5  entropy -15.62
+[train] 21:15:05  step  38,502,400  return    13.30  length    39.3  entropy -15.62
+[train] 21:15:13  step  38,707,200  return    13.30  length    39.2  entropy -15.61
+[train] 21:15:22  step  38,912,000  return    13.50  length    39.8  entropy -15.61
+[train] 21:15:30  step  39,116,800  return    13.36  length    38.9  entropy -15.61
+[train] 21:15:38  step  39,321,600  return    13.46  length    38.6  entropy -15.61
+[train] 21:15:47  step  39,526,400  return    13.65  length    38.8  entropy -15.61
+[train] 21:15:55  step  39,731,200  return    13.50  length    38.4  entropy -15.60
+[train] 21:16:03  step  39,936,000  return    13.64  length    39.0  entropy -15.60
+[train] 21:16:12  step  40,140,800  return    13.46  length    39.0  entropy -15.60
+[train] 21:16:20  step  40,345,600  return    13.57  length    39.0  entropy -15.60
+[train] 21:16:28  step  40,550,400  return    13.72  length    38.9  entropy -15.59
+[train] 21:16:36  step  40,755,200  return    13.69  length    39.3  entropy -15.59
+[train] 21:16:45  step  40,960,000  return    13.63  length    39.2  entropy -15.59
+[train] 21:16:53  step  41,164,800  return    13.79  length    39.5  entropy -15.59
+[train] 21:17:01  step  41,369,600  return    13.76  length    38.7  entropy -15.59
+[train] 21:17:10  step  41,574,400  return    13.80  length    39.3  entropy -15.59
+[train] 21:17:20  step  41,779,200  return    13.86  length    39.1  entropy -15.59  | validation return    14.16
+[train] 21:17:28  step  41,984,000  return    14.04  length    39.6  entropy -15.59
+[train] 21:17:37  step  42,188,800  return    13.95  length    39.3  entropy -15.59
+[train] 21:17:45  step  42,393,600  return    13.93  length    39.4  entropy -15.59
+[train] 21:17:53  step  42,598,400  return    14.17  length    39.1  entropy -15.59
+[train] 21:18:02  step  42,803,200  return    14.13  length    40.3  entropy -15.59
+[train] 21:18:10  step  43,008,000  return    14.02  length    40.1  entropy -15.59
+[train] 21:18:18  step  43,212,800  return    14.15  length    39.2  entropy -15.59
+[train] 21:18:26  step  43,417,600  return    14.26  length    39.5  entropy -15.59
+[train] 21:18:35  step  43,622,400  return    14.13  length    39.8  entropy -15.59
+[train] 21:18:43  step  43,827,200  return    14.16  length    40.0  entropy -15.59
+[train] 21:18:51  step  44,032,000  return    14.05  length    40.1  entropy -15.59
+[train] 21:19:00  step  44,236,800  return    14.17  length    38.7  entropy -15.59
+[train] 21:19:08  step  44,441,600  return    14.30  length    40.2  entropy -15.59
+[train] 21:19:16  step  44,646,400  return    14.54  length    39.9  entropy -15.60
+[train] 21:19:25  step  44,851,200  return    14.47  length    40.0  entropy -15.60
+[train] 21:19:33  step  45,056,000  return    14.53  length    39.8  entropy -15.60
+[train] 21:19:41  step  45,260,800  return    14.44  length    39.8  entropy -15.60
+[train] 21:19:50  step  45,465,600  return    14.34  length    40.0  entropy -15.60
+[train] 21:19:58  step  45,670,400  return    14.39  length    39.7  entropy -15.60
+[train] 21:20:06  step  45,875,200  return    14.31  length    39.1  entropy -15.60
+[train] 21:20:14  step  46,080,000  return    14.63  length    39.0  entropy -15.60
+[train] 21:20:23  step  46,284,800  return    14.67  length    39.5  entropy -15.60
+[train] 21:20:31  step  46,489,600  return    14.36  length    40.4  entropy -15.60
+[train] 21:20:39  step  46,694,400  return    14.60  length    39.3  entropy -15.61
+[train] 21:20:48  step  46,899,200  return    14.58  length    39.3  entropy -15.61
+[train] 21:20:56  step  47,104,000  return    14.71  length    40.3  entropy -15.61
+[train] 21:21:04  step  47,308,800  return    14.68  length    39.7  entropy -15.61
+[train] 21:21:13  step  47,513,600  return    14.71  length    39.3  entropy -15.61
+[train] 21:21:23  step  47,718,400  return    14.74  length    39.6  entropy -15.62  | validation return    14.29
+[train] 21:21:31  step  47,923,200  return    14.83  length    40.2  entropy -15.62
+[train] 21:21:39  step  48,128,000  return    14.60  length    39.9  entropy -15.62
+[train] 21:21:48  step  48,332,800  return    14.84  length    39.5  entropy -15.62
+[train] 21:21:56  step  48,537,600  return    14.92  length    39.3  entropy -15.62
+[train] 21:22:04  step  48,742,400  return    14.81  length    39.6  entropy -15.62
+[train] 21:22:13  step  48,947,200  return    14.94  length    39.0  entropy -15.63
+[train] 21:22:21  step  49,152,000  return    15.20  length    39.1  entropy -15.63
+[train] 21:22:29  step  49,356,800  return    14.90  length    40.7  entropy -15.63
+[train] 21:22:38  step  49,561,600  return    14.88  length    39.4  entropy -15.63
+[train] 21:22:46  step  49,766,400  return    15.08  length    39.4  entropy -15.63
+[train] 21:22:54  step  49,971,200  return    15.00  length    39.9  entropy -15.64
+[train] 21:23:03  step  50,176,000  return    15.04  length    39.7  entropy -15.64
+[train] 21:23:11  step  50,380,800  return    15.07  length    40.0  entropy -15.64
+[train] 21:23:19  step  50,585,600  return    15.08  length    40.5  entropy -15.64
+[train] 21:23:27  step  50,790,400  return    15.20  length    39.3  entropy -15.65
+[train] 21:23:36  step  50,995,200  return    15.43  length    39.9  entropy -15.65
+[train] 21:23:44  step  51,200,000  return    15.15  length    39.8  entropy -15.65
+[train] 21:23:52  step  51,404,800  return    15.24  length    39.8  entropy -15.65
+[train] 21:24:01  step  51,609,600  return    15.34  length    39.0  entropy -15.65
+[train] 21:24:09  step  51,814,400  return    15.27  length    39.5  entropy -15.66
+[train] 21:24:17  step  52,019,200  return    15.28  length    39.5  entropy -15.66
+[train] 21:24:26  step  52,224,000  return    15.39  length    39.7  entropy -15.66
+[train] 21:24:34  step  52,428,800  return    15.37  length    38.9  entropy -15.66
+[train] 21:24:42  step  52,633,600  return    15.28  length    39.7  entropy -15.67
+[train] 21:24:51  step  52,838,400  return    15.47  length    40.4  entropy -15.67
+[train] 21:24:59  step  53,043,200  return    15.57  length    40.4  entropy -15.67
+[train] 21:25:07  step  53,248,000  return    15.61  length    39.9  entropy -15.67
+[train] 21:25:16  step  53,452,800  return    15.55  length    39.9  entropy -15.67
+[train] 21:25:26  step  53,657,600  return    15.39  length    40.1  entropy -15.67  | validation return    15.83
+[train] 21:25:34  step  53,862,400  return    15.59  length    40.3  entropy -15.68
+[train] 21:25:42  step  54,067,200  return    15.52  length    40.0  entropy -15.68
+[train] 21:25:51  step  54,272,000  return    15.53  length    39.7  entropy -15.68
+[train] 21:25:59  step  54,476,800  return    15.66  length    39.5  entropy -15.68
+[train] 21:26:07  step  54,681,600  return    15.74  length    39.5  entropy -15.68
+[train] 21:26:16  step  54,886,400  return    15.61  length    40.2  entropy -15.69
+[train] 21:26:24  step  55,091,200  return    15.63  length    40.2  entropy -15.69
+[train] 21:26:32  step  55,296,000  return    15.89  length    39.8  entropy -15.69
+[train] 21:26:41  step  55,500,800  return    15.65  length    40.3  entropy -15.69
+[train] 21:26:49  step  55,705,600  return    15.78  length    40.1  entropy -15.69
+[train] 21:26:57  step  55,910,400  return    15.71  length    40.6  entropy -15.69
+[train] 21:27:06  step  56,115,200  return    15.73  length    40.2  entropy -15.69
+[train] 21:27:14  step  56,320,000  return    15.42  length    40.4  entropy -15.70
+[train] 21:27:22  step  56,524,800  return    15.76  length    40.4  entropy -15.70
+[train] 21:27:31  step  56,729,600  return    15.87  length    40.1  entropy -15.70
+[train] 21:27:39  step  56,934,400  return    15.67  length    39.5  entropy -15.70
+[train] 21:27:47  step  57,139,200  return    16.01  length    40.0  entropy -15.70
+[train] 21:27:56  step  57,344,000  return    15.94  length    40.5  entropy -15.70
+[train] 21:28:04  step  57,548,800  return    15.78  length    40.8  entropy -15.70
+[train] 21:28:12  step  57,753,600  return    15.98  length    39.9  entropy -15.70
+[train] 21:28:21  step  57,958,400  return    16.01  length    40.8  entropy -15.71
+[train] 21:28:29  step  58,163,200  return    16.10  length    39.7  entropy -15.71
+[train] 21:28:37  step  58,368,000  return    15.87  length    40.6  entropy -15.71
+[train] 21:28:46  step  58,572,800  return    16.06  length    40.2  entropy -15.71
+[train] 21:28:54  step  58,777,600  return    16.04  length    39.9  entropy -15.71
+[train] 21:29:02  step  58,982,400  return    16.12  length    40.0  entropy -15.71
+[train] 21:29:11  step  59,187,200  return    15.77  length    39.9  entropy -15.71
+[train] 21:29:19  step  59,392,000  return    16.02  length    40.5  entropy -15.71
+[train] 21:29:29  step  59,596,800  return    16.15  length    40.5  entropy -15.71  | validation return    16.89
+[train] 21:29:38  step  59,801,600  return    16.15  length    40.4  entropy -15.71
+[train] 21:29:46  step  60,006,400  return    16.16  length    40.2  entropy -15.71
+[checkpoint] best val-return 16.89 @ step 59,596,800 (checkpoint 10/10, 0 NaN evals skipped); final val-return 16.89 @ step 60,006,400
+
+Saved agent to: /content/senecabot/seneca_loco/artifacts/trained_agents_rr/colab/lazo0x400_t01/PPOJax_saved.pkl
+
+Time taken to log metrics: 8.130073547363281e-05s
+ffmpeg version 6.1.1-3ubuntu5 Copyright (c) 2000-2023 the FFmpeg developers
+  built with gcc 13 (Ubuntu 13.2.0-23ubuntu3)
+  configuration: --prefix=/usr --extra-version=3ubuntu5 --toolchain=hardened --libdir=/usr/lib/x86_64-linux-gnu --incdir=/usr/include/x86_64-linux-gnu --arch=amd64 --enable-gpl --disable-stripping --disable-omx --enable-gnutls --enable-libaom --enable-libass --enable-libbs2b --enable-libcaca --enable-libcdio --enable-libcodec2 --enable-libdav1d --enable-libflite --enable-libfontconfig --enable-libfreetype --enable-libfribidi --enable-libglslang --enable-libgme --enable-libgsm --enable-libharfbuzz --enable-libmp3lame --enable-libmysofa --enable-libopenjpeg --enable-libopenmpt --enable-libopus --enable-librubberband --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libspeex --enable-libtheora --enable-libtwolame --enable-libvidstab --enable-libvorbis --enable-libvpx --enable-libwebp --enable-libx265 --enable-libxml2 --enable-libxvid --enable-libzimg --enable-openal --enable-opencl --enable-opengl --disable-sndio --enable-libvpl --disable-libmfx --enable-libdc1394 --enable-libdrm --enable-libiec61883 --enable-chromaprint --enable-frei0r --enable-ladspa --enable-libbluray --enable-libjack --enable-libpulse --enable-librabbitmq --enable-librist --enable-libsrt --enable-libssh --enable-libsvtav1 --enable-libx264 --enable-libzmq --enable-libzvbi --enable-lv2 --enable-sdl2 --enable-libplacebo --enable-librav1e --enable-pocketsphinx --enable-librsvg --enable-libjxl --enable-shared
+  libavutil      58. 29.100 / 58. 29.100
+  libavcodec     60. 31.102 / 60. 31.102
+  libavformat    60. 16.100 / 60. 16.100
+  libavdevice    60.  3.100 / 60.  3.100
+  libavfilter     9. 12.100 /  9. 12.100
+  libswscale      7.  5.100 /  7.  5.100
+  libswresample   4. 12.100 /  4. 12.100
+  libpostproc    57.  3.100 / 57.  3.100
+Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'LocoMuJoCo_recordings/21-12-2026_21-30-13/recording.mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2mp41
+    encoder         : Lavf59.27.100
+  Duration: 00:00:02.00, start: 0.000000, bitrate: 19999 kb/s
+  Stream #0:0[0x1](und): Video: mpeg4 (Simple Profile) (mp4v / 0x7634706D), yuv420p, 1280x720 [SAR 1:1 DAR 16:9], 19992 kb/s, 100 fps, 100 tbr, 12800 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+Stream mapping:
+  Stream #0:0 -> #0:0 (mpeg4 (native) -> h264 (libx264))
+Press [q] to stop, [?] for help
+[libx264 @ 0x58afcd38c480] using SAR=1/1
+[libx264 @ 0x58afcd38c480] using cpu capabilities: MMX2 SSE2Fast SSSE3 SSE4.2 AVX FMA3 BMI2 AVX2 AVX512
+[libx264 @ 0x58afcd38c480] profile Constrained Baseline, level 3.1, 4:2:0, 8-bit
+[libx264 @ 0x58afcd38c480] 264 - core 164 r3108 31e19f9 - H.264/MPEG-4 AVC codec - Copyleft 2003-2023 - http://www.videolan.org/x264.html - options: cabac=0 ref=2 deblock=1:0:0 analyse=0x1:0x111 me=hex subme=6 psy=1 psy_rd=1.00:0.00 mixed_ref=1 me_range=16 chroma_me=1 trellis=1 8x8dct=0 cqm=0 deadzone=21,11 fast_pskip=1 chroma_qp_offset=-2 threads=18 lookahead_threads=3 sliced_threads=0 nr=0 decimate=1 interlaced=0 bluray_compat=0 constrained_intra=0 bframes=0 weightp=0 keyint=250 keyint_min=25 scenecut=40 intra_refresh=0 rc_lookahead=30 rc=crf mbtree=1 crf=23.0 qcomp=0.60 qpmin=0 qpmax=69 qpstep=4 ip_ratio=1.40 aq=1:1.00
+Output #0, mp4, to 'LocoMuJoCo_recordings/21-12-2026_21-30-13/tmp_recording.mp4':
+  Metadata:
+    major_brand     : isom
+    minor_version   : 512
+    compatible_brands: isomiso2mp41
+    encoder         : Lavf60.16.100
+  Stream #0:0(und): Video: h264 (avc1 / 0x31637661), yuv420p(progressive), 1280x720 [SAR 1:1 DAR 16:9], q=2-31, 30 fps, 15360 tbn (default)
+    Metadata:
+      handler_name    : VideoHandler
+      vendor_id       : [0][0][0][0]
+      encoder         : Lavc60.31.102 libx264
+    Side data:
+      cpb: bitrate max/min/avg: 0/0/0 buffer size: 0 vbv_delay: N/A
+frame=    0 fps=0.0 q=0.0 size=       0kB time=N/A bitrate=N/A speed=N/A    
+[out#0/mp4 @ 0x58afcd37f900] video:631kB audio:0kB subtitle:0kB other streams:0kB global headers:0kB muxing overhead: 0.170386%
+frame=   62 fps=0.0 q=-1.0 Lsize=     632kB time=00:00:02.03 bitrate=2546.7kbits/s dup=0 drop=138 speed=3.21x    
+[libx264 @ 0x58afcd38c480] frame I:1     Avg QP:16.29  size: 22758
+[libx264 @ 0x58afcd38c480] frame P:61    Avg QP:18.18  size: 10210
+[libx264 @ 0x58afcd38c480] mb I  I16..4: 81.9%  0.0% 18.1%
+[libx264 @ 0x58afcd38c480] mb P  I16..4:  5.4%  0.0%  3.2%  P16..4: 13.4%  5.7%  1.9%  0.0%  0.0%    skip:70.4%
+[libx264 @ 0x58afcd38c480] coded y,uvDC,uvAC intra: 23.0% 44.7% 35.0% inter: 3.6% 9.6% 5.8%
+[libx264 @ 0x58afcd38c480] i16 v,h,dc,p: 49% 43%  6%  3%
+[libx264 @ 0x58afcd38c480] i4 v,h,dc,ddl,ddr,vr,hd,vl,hu: 18% 33% 26%  4%  4%  3%  5%  2%  4%
+[libx264 @ 0x58afcd38c480] i8c dc,h,v,p: 51% 34% 12%  2%
+[libx264 @ 0x58afcd38c480] ref P L0: 74.6% 25.4%
+[libx264 @ 0x58afcd38c480] kb/s:2498.90
+Successfully compressed recorded video and saved at:  LocoMuJoCo_recordings/21-12-2026_21-30-13/recording.mp4

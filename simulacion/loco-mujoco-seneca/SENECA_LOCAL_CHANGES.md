@@ -7,6 +7,48 @@ a `[SENECA LOCAL CHANGE]` comment. Newest first.
 
 ---
 
+## 2026-12-22 — Measurement noise (`SensorNoiseRandomizer`) and random delay per episode (`TFPDControl` `tf_delay_range`)
+
+**Files:** `loco_mujoco/core/domain_randomizer/sensor_noise.py` (new), `domain_randomizer/__init__.py`,
+`loco_mujoco/core/control_functions/tf_pd.py` (`TFPDControl`, `TFPDControlState.delay`).
+
+**What.**
+- `SensorNoiseRandomizer` (`std`, `level_range`): white noise on the measured observations of `SenecaBotRR`, scaled by a
+  level sampled every episode; the relative-site entries get the joint noise through the site Jacobian.
+  `filter_gain` (default `None`): state filter the policy observes through (complementary for z / quat, low-pass for v / w).
+  `friction_range`, `com_x_range`, `push_max` / `push_interval_s` (default off): friction, trunk centre of mass and pushes.
+- `tf_delay_range: [min, max]` [s] (default `None` = the fixed `tf_delay`): delay sampled uniformly at every reset.
+
+**Why.** Robustness stage 2 (`seneca_loco`: `conf_rr_apar_lazo0x400_ruido.yaml`).
+
+**Checked (CPU).** Noise identical to `analisis/robustez/robustez.py` `ruido_fn` (difference 7e-9); a range [d, d] gives the
+torques of the fixed delay d (5.34, 12.5, 20 ms; difference < 1e-6 N.m numpy, < 1e-3 jax float32).
+
+---
+
+## 2026-12-21 — `TFPDControl`: motion-mode loop of the real motor (`motion_interp`); training progress on stdout
+
+**Files:** `loco_mujoco/core/control_functions/tf_pd.py` (`TFPDControl`, `TFPDControlState`),
+`loco_mujoco/algorithms/ppo_jax.py` (`_live_log`).
+
+**What.**
+- `motion_interp` (default `False`), `motion_max_speed_dps` (600): the command is interpolated linearly over the control
+  step and its slope is the velocity feedforward, `torque = kp (p - q) + kd (v - qdot)`, as the 0x400 loop of the
+  MyActuator playing a trajectory. The state gains `path`, `start`, `tick` (`None` when off). Use it with the gains of the
+  motor (kp <= 500, kd <= 5), `tf_gain` 1, `cmd_max_speed_dps` null and the rotor inertia in the XML; `tf_tau` is then a
+  first-order prefilter of the command (0 = none). `motion_vel_ff` (default 1) weights the velocity feedforward.
+- `SENECA_PRINT_METRICS=1` prints step, return, length and entropy at every update (runs without wandb, Google Colab).
+
+**Why.** G(s) was identified without load; the kp 3200 / kd 25 PD that follows it in simulation is far stiffer than the
+real loop, and the final agent falls with the latter (57/64, `analisis/robustez/`). Used by
+`seneca_loco`: `conf_rr_apar_lazo0x400.yaml`.
+
+**Checked (CPU).** Same torques as the previous version with the final agent's parameters (max difference 0); same as the
+loop `analisis/robustez/robustez.py` implemented on its own (max difference 3e-14 N.m); numpy and jax backends agree.
+Runs on MJWarp (Colab L4). Without the prefilter (`tf_tau` 0) the fine-tune failed (see `seneca_loco/CLAUDE.md`).
+
+---
+
 ## 2026-11-23 — `TFPDControl`: speed cap of the motor envelope (`motor_max_rpm`, `motor_max_rpm_band`)
 
 **Files:** `loco_mujoco/core/control_functions/tf_pd.py` (`TFPDControl.__init__`, `generate_action`).

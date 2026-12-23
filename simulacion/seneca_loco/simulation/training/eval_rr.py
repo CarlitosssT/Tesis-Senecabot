@@ -27,12 +27,23 @@ from simulation.config import paths
 LEGS = ("fr", "fl", "br", "bl")
 
 
-def _make_env(config, n_envs, headless=True, camera=None, reference=None):
+def _make_env(config, n_envs, headless=True, camera=None, reference=None, keep_noise=False):
     OmegaConf.set_struct(config, False)
     ep = config.experiment.env_params
     ep["headless"] = headless
     ep["record_camera"] = camera
     ep["nconmax"] = max(64, 13 * n_envs)
+    # 2026-12-22: agents trained with sensor noise / random delay are evaluated in nominal conditions (clean
+    # measurements, fixed tf_delay), comparable with the others; analisis/robustez adds each perturbation on its own
+    # (the state filter of the agent, if it has one, stays: it is part of the controller)
+    if ep.get("domain_randomization_type") == "SensorNoiseRandomizer" and not keep_noise:
+        if ep.domain_randomization_params.get("filter_gain") is not None:
+            ep["domain_randomization_params"] = dict(std=ep.domain_randomization_params["std"], level_range=[0.0, 0.0],
+                                                     filter_gain=ep.domain_randomization_params["filter_gain"])
+        else:
+            ep["domain_randomization_type"], ep["domain_randomization_params"] = "NoDomainRandomization", {}
+    if (ep.get("control_params") or {}).get("tf_delay_range") is not None:
+        ep.control_params["tf_delay_range"] = None
     ref = config.get("reference")
     if config.get("finetune") is not None and config.finetune.get("reference") is not None:
         ref = config.finetune.reference                  # fine-tuned agents keep it in the finetune block

@@ -1,0 +1,3 @@
+- finetune.init_agent=/content/drive/MyDrive/senecabot/agentes/colab/lazo0x400_ruido_t04/PPOJax_final.pkl
+- finetune.experiment.lr=3e-5
+- finetune.experiment.total_timesteps=60000000

@@ -1,0 +1,113 @@
+/content/senecabot/loco-mujoco-seneca/loco_mujoco/core/mujoco_mjx.py:94: UserWarning: mjwarp is experimental and may not work with all environments. Resetting is error prone. Training might work, but will not be optimal.
+  warnings.warn(
+Warp 1.12.1 initialized:
+   CUDA Toolkit 12.9, Driver 13.0
+   Devices:
+     "cpu"      : "x86_64"
+     "cuda:0"   : "NVIDIA L4" (22 GiB, sm_89, mempool enabled)
+   Kernel cache:
+     /root/.cache/warp/1.12.1
+Warp DeprecationWarning: The symbol `warp.types.warp_type_to_np_dtype` will soon be removed from the public API. It can still be accessed from `warp._src.types.warp_type_to_np_dtype` but might be changed or removed without notice.
+Module mujoco.mjx.warp.ffi 98d2031 load on device 'cuda:0' took 0.63 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.smooth 26bbc02 load on device 'cuda:0' took 8.08 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.collision_driver 88f7770 load on device 'cuda:0' took 0.76 ms  (cached)
+Module _nxn_broadphase__locals__kernel_c763f4cb c763f4c load on device 'cuda:0' took 0.77 ms  (cached)
+Module _primitive_narrowphase__locals__primitive_narrowphase_d126b47c d126b47 load on device 'cuda:0' took 1.48 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.constraint c567367 load on device 'cuda:0' took 3.45 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.forward 16fbac8 load on device 'cuda:0' took 1.82 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.passive 8bfe11c load on device 'cuda:0' took 1.44 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.forward 8f5355c load on device 'cuda:0' took 1.77 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.support dd3f924 load on device 'cuda:0' took 0.77 ms  (cached)
+Module _tile_cholesky_factorize_solve__locals__cholesky_factorize_solve_192b6b0b e7dff32 load on device 'cuda:0' took 43.26 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.solver b116efb load on device 'cuda:0' took 2.43 ms  (cached)
+Module solve_init_jaref__locals__kernel_0547b166 0547b16 load on device 'cuda:0' took 0.77 ms  (cached)
+Module mul_m_dense__locals___mul_m_dense_7c0d1ff4 7c0d1ff load on device 'cuda:0' took 0.74 ms  (cached)
+Module update_constraint_efc__locals__kernel_81015163 8101516 load on device 'cuda:0' took 0.75 ms  (cached)
+Module update_constraint_gauss_cost__locals__kernel_2e84c15f 2e84c15 load on device 'cuda:0' took 0.62 ms  (cached)
+Module update_gradient_JTDAJ_dense_tiled__locals__kernel_7dcf39c0 760f74a load on device 'cuda:0' took 1.12 ms  (cached)
+Module update_gradient_cholesky__locals__kernel_72cfdeaf b20c8d1 load on device 'cuda:0' took 43.45 ms  (cached)
+Module linesearch_iterative__locals__kernel_f2a333a5 de36de8 load on device 'cuda:0' took 1.35 ms  (cached)
+Module mujoco.mjx.third_party.mujoco_warp._src.sensor 18a78e5 load on device 'cuda:0' took 3.39 ms  (cached)
+Module _tile_euler_dense__locals__euler_dense_ce39708a 86a85e8 load on device 'cuda:0' took 44.67 ms  (cached)
+{
+  "n_envs": 32,
+  "n_steps": 1000,
+  "falls": 32,
+  "envs_fallen": 32,
+  "mean_steps_alive": 45.34375,
+  "speed_mean": 0.17596572637557983,
+  "speed_ref": 0.7055620551109314,
+  "z_mean": 0.2951967716217041,
+  "reward_per_step": 0.3328878581523895,
+  "bias_deg": {
+    "fr_knee": 1.4556257724761963,
+    "fr_ankle": -3.5133821964263916,
+    "fl_knee": 5.032334327697754,
+    "fl_ankle": -1.639208436012268,
+    "br_knee": -1.3972400426864624,
+    "br_ankle": 15.506343841552734,
+    "bl_knee": 0.3945513963699341,
+    "bl_ankle": 4.65634298324585
+  },
+  "ref_range_deg": {
+    "fr_knee": 20.812936782836914,
+    "fr_ankle": 82.97392272949219,
+    "fl_knee": 20.676836013793945,
+    "fl_ankle": 82.98102569580078,
+    "br_knee": 21.614883422851562,
+    "br_ankle": 38.61074447631836,
+    "bl_knee": 21.61686134338379,
+    "bl_ankle": 39.26313781738281
+  },
+  "agent_range_deg": {
+    "fr_knee": 62.33205795288086,
+    "fr_ankle": 129.59751892089844,
+    "fl_knee": 66.6786117553711,
+    "fl_ankle": 124.77003479003906,
+    "br_knee": 39.80060958862305,
+    "br_ankle": 97.3469009399414,
+    "bl_knee": 43.59333419799805,
+    "bl_ankle": 89.18587493896484
+  },
+  "z_ref": 0.30588603019714355,
+  "action_rate": 0.5852407217025757,
+  "action_jerk": 0.6803992390632629,
+  "qacc_rms": {
+    "fr_knee": 218.11618041992188,
+    "fr_ankle": 347.7638854980469,
+    "fl_knee": 207.38031005859375,
+    "fl_ankle": 294.939453125,
+    "br_knee": 203.30633544921875,
+    "br_ankle": 336.9227600097656,
+    "bl_knee": 192.45364379882812,
+    "bl_ankle": 344.0736083984375
+  },
+  "touchdowns_per_s": {
+    "fr": 96.55410062026189,
+    "fl": 87.73259820813233,
+    "br": 86.42315644383184,
+    "bl": 111.71605789110959
+  },
+  "rms_deg": {
+    "fr_knee": 21.80827522277832,
+    "fr_ankle": 30.516456604003906,
+    "fl_knee": 17.784677505493164,
+    "fl_ankle": 32.35828399658203,
+    "br_knee": 15.245135307312012,
+    "br_ankle": 35.12508773803711,
+    "bl_knee": 12.773734092712402,
+    "bl_ankle": 19.125591278076172
+  },
+  "rms_deg_mean": 23.09215521812439,
+  "act_abs_mean": {
+    "fr_rr1": 0.8093258142471313,
+    "fr_rr2": 0.49539873003959656,
+    "fl_rr1": 0.7910037636756897,
+    "fl_rr2": 0.5935260653495789,
+    "br_rr1": 0.5482052564620972,
+    "br_rr2": 0.7765311598777771,
+    "bl_rr1": 0.8666300773620605,
+    "bl_rr2": 0.62929767370224
+  },
+  "act_saturated": 0.424276361130255
+}

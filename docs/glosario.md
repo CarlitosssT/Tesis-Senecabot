@@ -13,7 +13,7 @@ Términos y nombres que aparecen en el código y en la documentación.
 | **`rr1`, `rr2`** | Manivelas del mecanismo RR: `rr1` mueve la tibia (barras `l1`, `l2`), `rr2` el metatarso (barras `l3`, `l4`). |
 | **`f1`, `f2`** | Fracción de la tibia / metatarso donde se conecta el mecanismo RR. |
 | **Muslo, tibia, metatarso** | Los tres segmentos de la pata RRR (de arriba abajo). |
-| **Paralelogramos** | Transmisión del robot físico que lleva los motores de rodilla y tobillo al torso conservando la cadera (`hardware/leg_transmission/`). |
+| **Paralelogramos** | Transmisión del robot físico que lleva los motores de rodilla y tobillo al torso conservando la cadera (`hardware/leg_transmission/`). Exploración anterior: la pata definitiva es la RR "A par". |
 
 ## Simulación y aprendizaje
 

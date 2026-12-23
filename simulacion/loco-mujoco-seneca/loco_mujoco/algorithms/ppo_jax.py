@@ -1,3 +1,5 @@
+import os
+import time
 import ast
 from omegaconf import open_dict
 import warnings
@@ -444,6 +446,12 @@ class PPOJax(JaxRLAlgorithmBase):
                     import wandb
                     from dataclasses import fields
                     from loco_mujoco.utils.metrics import QuantityContainer
+                    # [SENECA LOCAL CHANGE 2026-12-21] progress on stdout for runs without wandb (Google Colab)
+                    if os.environ.get("SENECA_PRINT_METRICS") == "1":
+                        print(f"[train] {time.strftime('%H:%M:%S')}  step {int(step):>11,}  return {float(ret):8.2f}  "
+                              f"length {float(length):7.1f}  entropy {float(entropy):6.2f}"
+                              + (f"  | validation return {float(val.mean_episode_return):8.2f}" if bool(is_val) else ""),
+                              flush=True)
                     if wandb.run is None:
                         return
                     # [SENECA LOCAL CHANGE] Pass the env-step as wandb's INTERNAL step

@@ -20,7 +20,7 @@ def _f(x, n=1):
     return "∞" if not np.isfinite(x) else f"{x:.{n}f}"
 
 
-def header(thesis, thesis_check):
+def header(thesis, thesis_check, n_motors=None):
     L = thesis["segment_length_m"]
     lines = [
         "# Geometry optimization — results summary",
@@ -29,6 +29,7 @@ def header(thesis, thesis_check):
         "## Configuration",
         f"- FS_torque = {C.FS_TORQUE}, FS_material = {C.FS_MATERIAL}, FS_speed = {C.FS_SPEED}; "
         f"wall thickness t = {C.MIN_WALL_THICKNESS_MM} mm",
+        *([f"- Catalog: `{C.CATALOG_CSV.name}`, {n_motors} motors (discontinued ones left out)"] if n_motors else []),
         f"- Left/right motors: {'same motor on both sides (pair sized with the larger requirement)' if C.SYMMETRIC_MOTORS else 'selected independently per joint'}",
         f"- Motor criteria: peak torque ≥ FS·|τ|max"
         + (", nominal torque ≥ FS·τ_RMS" if C.CHECK_RMS_TORQUE else "")
@@ -257,8 +258,10 @@ def notes():
         "machine precision for every design.",
         "- Joint torques include the thesis model's joint damping (a simulation regularizer); its share at "
         "each joint's peak is listed. Set `JOINT_DAMPING_OVERRIDE` in config.py to size for a real value.",
-        "- Motors are point masses at the joints (the catalog has no dimensions); rotor inertia/gear "
-        "reflected inertia is the model's armature (0.01 kg·m²), not motor-specific.",
+        "- Motors are point masses at the joints (the catalog dimensions are not used); rotor inertia/gear "
+        "reflected inertia is the model's armature (0.01 kg·m²), not motor-specific. It is probably low: the X4-36-L "
+        "datasheet gives 8.2e-5 kg·m² (≈0.106 kg·m² at the output if it is the rotor's, ×36²) and the unloaded bench "
+        "records of hardware/myactuator_esp32/sysid give ≈0.026 (assuming kp 20, kd 1).",
         "- Torque–speed coupling is not checked beyond peak torque and rated speed separately.",
         "- The RR transmission linkage (--linkage) is sized only from the range of motion of the recorded gait: the "
         "bars are zero-width segments (no collision with the torso or fixed joints), and neither their mass nor the "

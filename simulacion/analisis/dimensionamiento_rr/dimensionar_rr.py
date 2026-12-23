@@ -181,8 +181,9 @@ def record_gait(agent, tag, use_cache=True):
 # 2. Modelo con motores y dinámica inversa
 # ------------------------------------------------------------------------------------------------
 def tube_radii():
-    """Radio exterior de los tubos de PLA de tibia y metatarso del diseño RRR v140 (geometry_opt, criterio combinado)."""
-    df = pd.read_csv(GC.RESULTS_DIR / "structure_v140_PLA.csv", index_col=0)
+    """Radio exterior de los tubos de PLA de tibia y metatarso del diseño RRR v140 (geometry_opt, criterio combinado).
+    Copia congelada del 2026-09-27: es la de los modelos RR entrenados (make_rr_xml --pla-legs)."""
+    df = pd.read_csv(GC.RESULTS_DIR / "structure_v140_PLA_modelo_rr.csv", index_col=0)
     return {k: float(df.loc[k, "R_combined"]) for k in df.index if k.endswith(("_lower", "_foot"))}
 
 

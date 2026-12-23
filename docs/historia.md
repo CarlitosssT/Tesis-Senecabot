@@ -50,7 +50,10 @@ El trabajo de Carlos Andrés Tovar avanzó en dos repositorios en paralelo, que 
 | 11-20 | simulación | **Agente A par a 0.70 m/s con los límites del X4-36-L** (modelo de masas de la selección, 6.77 kg: patas de tubo PLA + 8 motores en el torso; `TFPDControl` con envolvente par–velocidad y comando ≤ 600 dps). En dos etapas (solo masas `08-08-25`, luego límites) → **`trained_agents_rr/2026-11-20/09-30-53`**: 0 caídas, 0.51 m/s (72 %), RMS 9.8°, un toque por ciclo en las cuatro patas. Selección con su marcha: por la rama de diseño alcanzan X4-36-L (6.65 kg); con las manivelas como las mueve la política, no: las RR 1 recorren arcos ~2× la rama de diseño y el par RMS (10–19 N·m) supera el nominal del X4-36-L (10.5). |
 | 11-20 → 11-21 | simulación | **Agente A par a 0.70 m/s con el X4-36-L, final: `trained_agents_rr/2026-11-21/01-28-15`** (0 caídas, 0.664 m/s = 95 %, RMS 7.4°). Hallazgos en el camino: (1) los lazos del mecanismo se estiraban hasta ~2 cm con el `solref` por defecto de MuJoCo (manivela y tibia acopladas elásticamente; no era un cambio de rama): se generan rígidos con `make_rr_xml --loop-solref`; (2) el término D del PD de `TFPDControl` era inestable con paso de 1 ms y hacía vibrar el rotor (par del motor inflado ~4×): paso de 0.5 ms; (3) los topes de manivela solo servían de apoyo pasivo y se quitaron. Con la marcha final los 8 X4-36-L dan 3–6 N·m RMS (nominal 10.5) y ≤ 100 rpm: en simulación alcanzan, justos en pico en la RR 1 trasera. |
 | 11-23 | simulación | **Envolvente conservadora del X4-36-L**: la recta de la simulación partía del vacío de catálogo (111 rpm), pero la curva medida del fabricante (24 V) solo muestra 83 rpm hasta ~17 N·m, y 01-28-15 pasaba de 83 rpm el 2.2 % del tiempo (hasta 101). Fine-tune con tope de 83 rpm (`TFPDControl` `motor_max_rpm`) → **`trained_agents_rr/2026-11-23/15-53-56`, nuevo agente final**: 0 caídas, 0.659 m/s (94 %), RMS 7.25°, par RMS 4.6 N·m, ≤ 89 rpm. Figuras y frames del póster: `simulacion/analisis/poster/`. |
-| 11-10 | simulación | Catálogo MyActuator ampliado desde la web del fabricante: dimensiones de 29 motores, curvas características de 19, 6 motores nuevos y fichas PDF (`simulacion/catalogo_myactuator/README.md`). Cambia la selección de `geometry_opt` (aún no regenerada). |
+| 12-21 | simulación | **Prueba de robustez del agente final** (`simulacion/analisis/robustez/`, solo evaluación). Aguanta +3 kg, fricción del suelo ≥ 0.6, motor 20 % más lento en rpm y fricción seca de 1 N·m. No aguanta retardo de 20 ms (50/64 caídos), τ ×2–×3 (23 y 63), ruido de 1 cm / 1° en el tronco (30), empujones de 0.3 m/s (13) ni el lazo real del modo 0x400 en vez de G(s) + PD rígido (57–64). Con la inercia identificada en el X4-36-L físico (0.026 kg·m², si se grabó con kp 20 y kd 1) el motor alcanza: 0 caídas, 7.4 N·m RMS (nominal 10.5); no alcanzaría con 0.106 (ficha, si es la del rotor). |
+| 12-21 | — | **Alcance de la tesis: hasta simulación** (decisión de Carlos). Lo que pide robot físico queda como trabajo futuro. |
+| 12-21 | — | **Arquitectura definitiva: pata RR "A par" con 8 × X4-36-L** (ver "Dos diseños de transmisión"). `geometry_opt/results_summary.md` regenerado con los 32 motores vigentes: 8.73 / 9.68 kg (PLA). |
+| 11-10 | simulación | Catálogo MyActuator ampliado desde la web del fabricante: dimensiones de 29 motores, curvas características de 19, 6 motores nuevos y fichas PDF (`simulacion/catalogo_myactuator/README.md`). Cambia la selección de `geometry_opt` (regenerada el 12-21). |
 
 ---
 
@@ -61,11 +64,11 @@ El trabajo de Carlos Andrés Tovar avanzó en dos repositorios en paralelo, que 
 | Política | Velocidad | Microsaltos | Coincidencia de contacto | Masa final (PLA, `geometry_opt`) |
 |---|---|---|---|---|
 | Referencia original, recompensa original (tesis) | 1.38 m/s | sí (hasta 3 toques por ciclo) | 61 % | — |
-| v0218: referencia sin deslizamiento | 0.21 m/s | no (1 toque por ciclo) | 94 % | 8.77 kg |
-| v140: referencia 1.40 m/s + nuevas recompensas | 1.39 m/s | no | 93 % | 9.72 kg |
+| v0218: referencia sin deslizamiento | 0.21 m/s | no (1 toque por ciclo) | 94 % | 8.73 kg |
+| v140: referencia 1.40 m/s + nuevas recompensas | 1.39 m/s | no | 93 % | 9.68 kg |
 
-**Motores y eslabones** (`geometry_opt`): las rodillas delanteras son las más exigentes (**X6-60**); el resto usa
-**X4-36 / X8-32 / X4-10**. La velocidad articular, más que el torque, decide la mayoría de los motores. Los
+**Motores y eslabones** (`geometry_opt`): las rodillas delanteras son las más exigentes (**X6-50-L / X6-60**); el resto usa
+**X4-36 / X8-32 / X4-10-L**. La velocidad articular, más que el torque, decide la mayoría de los motores. Los
 eslabones quedan como tubos de ≈Ø15–19 mm con pared de 4 mm (gobierna la flexión).
 
 ### Agente RR elegido (`17-37-28`)
@@ -110,21 +113,31 @@ grabadas de v0218 y v140 que usa `geometry_opt` sí están (`geometry_opt/result
 
 ## Dos diseños de transmisión de la pata
 
-Conviven dos ideas para llevar los motores al torso, y conviene no confundirlas:
+**Decisión (2026-12-21): la arquitectura definitiva es la pata RR con el mecanismo de barras "A par" y 8 ×
+MyActuator X4-36-L en el torso.** Los paralelogramos quedan como exploración anterior: sus archivos se conservan, pero
+no se construye ni se calibra sobre ellos. Razones:
 
-| | Paralelogramos | Mecanismo de barras RR |
+- Es la única de las dos con modelo dinámico, selección de motores y un agente que camina (`2026-11-23/15-53-56`).
+- Usa 8 motores en vez de 12 y quita el muslo; en la comparación de transmisiones de la pata RR
+  (`simulacion/analisis/mecanismos_rr/comparacion_mecanismos.ipynb`) "A par" fue la más liviana y la de menor consumo.
+  Los paralelogramos no entraron en esa comparación, así que esto no los descarta por peso ni energía.
+- Consecuencia: en `hardware/` no hay todavía nada de este mecanismo (ni CAD, ni conversión de la marcha a ángulos de
+  manivela, ni calibración). Los 12 servos y sus CSV corresponden a la pata RRR.
+
+Las dos ideas para llevar los motores al torso, para no confundirlas:
+
+| | Paralelogramos (exploración anterior) | Mecanismo de barras RR "A par" (**definitivo**) |
 |---|---|---|
-| Dónde | `hardware/leg_transmission/leg_transmission.py` | `simulacion/geometry_opt/linkage.py`, `make_rr_xml.py`, modelo `senecabot_loco_rr.xml` |
+| Dónde | `hardware/leg_transmission/leg_transmission.py` | `simulacion/geometry_opt/linkage.py`, `make_rr_xml.py` (`--policy apar`), modelo `senecabot_loco_rr_apar_x436_nd_rigid.xml` |
 | Pata | RRR (conserva la cadera, de accionamiento directo) | RR (se elimina el muslo y la cadera) |
 | Motores por pata | 3 | 2 |
-| Estado | Ángulos de motor calculados; falta calibración física | Modelo y agentes entrenados en simulación |
-
-La documentación de cada parte no deja escrito cuál de los dos es el definitivo; confírmalo antes de construir,
-porque la elección afecta tanto al hardware como al modelo de simulación.
+| Estado | Ángulos de motor calculados; no se continúa | Modelo y agente final en simulación; falta construirlo |
 
 ---
 
 ## Pendientes conocidos
+
+La tesis llega hasta simulación (2026-12-21): lo de hardware es trabajo futuro.
 
 **Simulación**
 
@@ -138,16 +151,28 @@ porque la elección afecta tanto al hardware como al modelo de simulación.
   cerrar el lazo de selección (`simulacion/analisis/energia_rr/`).
 - Agente A par a media velocidad (`02-59-27`): la joroba de la referencia en el apoyo trasero (resto de `flatten_double_dip`, meseta a ~50 mm sobre el umbral de contacto) hace que BL levante el pie dos veces por ciclo; aplanarla a la altura de apoyo lo quitaría. Resuelto el 11-21 con el agente final `01-28-15` (8 × X4-36-L alcanzan en simulación, ver cronología). Pendiente: el levantamiento extra de FL/BR, validar la inercia del rotor reflejada (armature 0.01 kg·m² supuesto) y llevarlo a hardware.
 - Las patas izquierdas (FL/BL) se copian en espejo de las derechas; no se dimensionan por separado.
-- Regenerar `geometry_opt/results_summary.md` con el catálogo MyActuator ampliado (cambia algunos motores) y,
-  si sirve, usar las dimensiones de los motores (radio con holgura) en el modelo en vez de masas puntuales.
+- `geometry_opt`: si sirve, usar las dimensiones de los motores (radio con holgura) en el modelo en vez de masas
+  puntuales. `results_summary_symmetric.md` (mismo motor a izquierda y derecha) sigue con el catálogo de septiembre.
+
+- Agente final: reentrenar con lo que tumbó al robot en `analisis/robustez/`, en Google Colab (`simulacion/colab/`). Etapa 1 (lazo
+  0x400 con las ganancias reales): sin prefiltro falló; con un prefiltro de 14.6 ms, **hecha** el 2026-12-22
+  (`colab/lazo0x400_pre_t01`, 0 caídas, 0.661 m/s). Etapa 2 (retardo y ruido): **hecha** (`colab/lazo0x400_ruido_t04`),
+  exige un filtro de estado en el robot. Etapa 3 (empujones, fricción y centro de masa): **hecha**
+  (`colab/lazo0x400_empujones_t01`, 0 caídas, 0.687 m/s). Resumen en `simulacion/seneca_loco/CLAUDE.md` (2026-12-22).
 
 **Hardware**
 
-- Calibrar offsets y signos físicos de la transmisión por paralelogramos.
+- Confirmar la inercia del rotor del X4-36-L (identificada: 0.026 kg·m², con ella el motor alcanza): grabar un registro anotando
+  kp y kd, o preguntar a MyActuator a qué eje se refiere la de la ficha. Repetir la identificación con carga y con las ganancias que se vayan a usar (kp hasta 500, kd hasta 5),
+  guardando kp, kd y corriente en los CSV.
+- Construir una pata RR "A par" con 2 × X4-36-L y reproducir la marcha del agente final: exportar los ángulos de
+  manivela, ubicar ceros y signos y comprobar que los codos no cruzan el punto muerto. (Calibrar los paralelogramos ya
+  no aplica, ver la decisión de arriba.)
 - Corregir (o marcar como obsoletos) los cálculos de `plot_leg_actuator_angles.ipynb` y `phase_match_*.py` que
   usan la convención "90 = recto".
 - MyActuator (modo 0x400): el modelo lineal ya está identificado; falta modelar la zona muerta/fricción (~0.3° de
-  error estático), validarlo con trayectorias reales (p. ej. `fr_hip_motor`) y diseñar el prefiltro/compensador.
+  error estático), validarlo con trayectorias reales (p. ej. `fr_hip_motor`) y diseñar el prefiltro/compensador. El agente con el lazo real exige un
+  prefiltro de primer orden de 14.6 ms en la ESP32 (`conf_rr_apar_lazo0x400.yaml`).
 - Llevar a hardware real la estimación de fase con un IMU en el tobillo (hoy solo simulada; `firmware/test_bmi160`
   es el primer paso).
 - El firmware de la ESP32 para el MyActuator (`motor_control.ino`) no está en este repo; vive en el proyecto
@@ -155,5 +180,4 @@ porque la elección afecta tanto al hardware como al modelo de simulación.
 
 **General**
 
-- Decidir entre paralelogramos y mecanismo RR (ver arriba).
 - Definir una licencia para el código nuevo.

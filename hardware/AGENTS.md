@@ -47,6 +47,8 @@ Las 12 servos (PCA9685) tienen 90° crudo = reposo horizontal, pero patas delant
 `raw = 90 + signo · bio`. `move_joint()` recibe ángulo biomecánico (convierte con `bio_to_raw_angle` / `raw_to_bio_angle`); `move_servo(canal, ángulo)` es crudo. Esta convención es **distinta** de la de MuJoCo (A).
 
 ### C. Rediseño con transmisión por paralelogramos (desde 2026-10-24)
+> **No es el diseño definitivo (decisión del 2026-12-21).** Se construye la pata RR con el mecanismo "A par" y 8 × X4-36-L; esto queda como exploración anterior. Ver `../docs/historia.md`, "Dos diseños de transmisión de la pata".
+
 Todos los actuadores van en el torso, a la misma altura (espacio y tamaño). Cadera en accionamiento directo; rodilla y tobillo por paralelogramos (referencia: CAD con servos MG996R; rodilla = manivela en eje de cadera → biela ∥ muslo → palanca en tibia; tobillo = dos en serie con balancín libre en el eje de rodilla). Un paralelogramo copia orientaciones ⇒ cada motor fija el ángulo **absoluto** de su segmento:
 
 ```
@@ -66,7 +68,7 @@ Implementado y verificado numéricamente en `leg_transmission/leg_transmission.p
 
 ### `leg_transmission/` — mecanismos y transmisión
 - `leg_transmission.py`: transmisión por paralelogramos (ver C). Lee `servos/leg_actuator_angles_one_cycle.csv`.
-- `Mecanismo.ipynb`, `MecanismoV2.ipynb`, `Version2.ipynb`: **exploración previa/alternativa** de un mecanismo **RRR (muslo, tibia, metatarso) con dos mecanismos RR acoplados** (actuadores A1 en cadera directa; A2, A3 vía RR con eslabones `l1–l4` acoplados a la tibia (fracción `f1`) y al metatarso (`f2`)). Modelo simbólico con sympy (ecuaciones de cierre de lazo, 3 thetas actuadores y alphas pasivos), dimensionado/optimización de `l1..l4` y `f1,f2` para cubrir un rango de movimiento amplio (no solo la marcha), cinemática inversa de los RR por ley de cosenos, restricciones: sin superposición de elementos, `dx`/`dy` entre actuadores no pueden bajar de los mínimos (≈33.9 mm), separación de actuadores d1=84 mm, d2=97 mm (supuesto igual en pata trasera); animaciones `mecanismo_*.gif`; en sesiones se pidió también reflejarlo en el XML de MuJoCo (cápsulas del ancho de las patas, con los dos RR visibles) y que el brazo del RRR apunte hacia abajo. *Nota: esa parte la leí solo por los títulos/markdown de los notebooks; verificar el estado antes de basarse en ella.* En hardware, el diseño más reciente es el de paralelogramos (C). `MecanismoV2.ipynb` se portó a `../simulacion/geometry_opt/linkage.py`, base de la pata RR (sin cadera) de la simulación; ver `../docs/historia.md` ("Dos diseños de transmisión").
+- `Mecanismo.ipynb`, `MecanismoV2.ipynb`, `Version2.ipynb`: **exploración previa/alternativa** de un mecanismo **RRR (muslo, tibia, metatarso) con dos mecanismos RR acoplados** (actuadores A1 en cadera directa; A2, A3 vía RR con eslabones `l1–l4` acoplados a la tibia (fracción `f1`) y al metatarso (`f2`)). Modelo simbólico con sympy (ecuaciones de cierre de lazo, 3 thetas actuadores y alphas pasivos), dimensionado/optimización de `l1..l4` y `f1,f2` para cubrir un rango de movimiento amplio (no solo la marcha), cinemática inversa de los RR por ley de cosenos, restricciones: sin superposición de elementos, `dx`/`dy` entre actuadores no pueden bajar de los mínimos (≈33.9 mm), separación de actuadores d1=84 mm, d2=97 mm (supuesto igual en pata trasera); animaciones `mecanismo_*.gif`; en sesiones se pidió también reflejarlo en el XML de MuJoCo (cápsulas del ancho de las patas, con los dos RR visibles) y que el brazo del RRR apunte hacia abajo. *Nota: esa parte la leí solo por los títulos/markdown de los notebooks; verificar el estado antes de basarse en ella.* En hardware, lo último implementado es lo de paralelogramos (C), pero el diseño definitivo es la pata RR "A par". `MecanismoV2.ipynb` se portó a `../simulacion/geometry_opt/linkage.py`, base de la pata RR (sin cadera) de la simulación; ver `../docs/historia.md` ("Dos diseños de transmisión").
 
 ### `myactuator_esp32/` — motor MyActuator por CAN
 - La ESP32 traduce comandos de texto (`p <grados> <dps>`, `e`, `s`, …) a tramas CAN; el PC solo usa `pyserial`.
@@ -98,8 +100,9 @@ python -m servos.phase_match_sim      # desde hardware/
 Ajustar `PORT` (COMx) en notebooks/scripts. Al leer notebooks con Python en Windows usar `encoding='utf-8'` y `PYTHONIOENCODING=utf-8` (la consola cp1252 falla con flechas/acentos).
 
 ## Pendientes / ideas abiertas
-- Calibrar offsets y signos físicos de la nueva transmisión por paralelogramos.
+- Construir una pata RR "A par" (definitiva, ver C) y reproducir la marcha del agente final; calibrar los paralelogramos ya no aplica.
 - Corregir (o marcar como obsoletos) los cálculos del notebook de plot/phase_match que usan la convención "90 = recto".
+- `sysid/identificar_inercia.py` (2026-12-21): inercia reflejada ≈ 0.026 kg·m² y fricción ≈ 0.3 N·m, suponiendo kp 20 / kd 1 (los CSV no guardan ganancias; Carlos cree que fueron esas). El motor físico, y el de todos los registros de `sysid/`, es el **X4-36-L** (confirmado el 2026-12-21; la GUI dice "X4-36"). Falta repetir con carga y anotando las ganancias.
 - MyActuator (modo 0x400): modelo lineal ya identificado; falta modelar zona muerta/fricción, validarlo con trayectorias reales (ej. `fr_hip_motor`) y diseñar prefiltro/compensador (τ≈15 ms).
 - Integración IMU-ankle → pata robot en hardware real (hoy solo simulada); `test_bmi160` es el primer paso.
 - Decidir sobre el gif de 25 MB.

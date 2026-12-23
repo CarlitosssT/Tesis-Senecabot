@@ -180,11 +180,11 @@ Los resultados del pipeline quedan en `geometry_opt/results_summary.md` y se vis
 | Política (100 M pasos) | Velocidad | Microsaltos | Coincidencia de contacto | Masa final (PLA) |
 |---|---|---|---|---|
 | Referencia original, recompensa original | 1.38 m/s | sí (hasta 3 toques por ciclo) | 61 % | — |
-| Referencia sin deslizamiento (0.218 m/s) | 0.21 m/s | no (1 toque por ciclo) | 94 % | 8.77 kg |
-| Referencia 1.40 m/s + nuevas recompensas | 1.39 m/s | no | 93 % | 9.72 kg |
+| Referencia sin deslizamiento (0.218 m/s) | 0.21 m/s | no (1 toque por ciclo) | 94 % | 8.73 kg |
+| Referencia 1.40 m/s + nuevas recompensas | 1.39 m/s | no | 93 % | 9.68 kg |
 
-Selección de motores y tubos (ver el reporte completo): las rodillas delanteras son las más exigentes (**X6-60**),
-el resto usa **X4-36 / X8-32 / X4-10**; la velocidad articular, más que el torque, decide la mayoría de los
+Selección de motores y tubos (ver el reporte completo): las rodillas delanteras son las más exigentes (**X6-50-L / X6-60**),
+el resto usa **X4-36 / X8-32 / X4-10-L**; la velocidad articular, más que el torque, decide la mayoría de los
 motores. Los eslabones quedan como tubos de **≈Ø15–19 mm con pared de 4 mm** (la flexión gobierna; el criterio
 solo axial no dimensiona nada).
 

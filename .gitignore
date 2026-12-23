@@ -22,3 +22,9 @@ build/
 # Documentos que no se publican
 tesis nicolas.pdf
 reporte_latex/
+
+# Paquete para Google Colab (se regenera con simulacion/colab/empaquetar.sh)
+simulacion/colab/*.tar.gz
+
+# Archivos temporales de colab/cola.py
+simulacion/colab/.cola_tmp/
